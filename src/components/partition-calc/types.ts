@@ -2,6 +2,7 @@
 export type PanelType = 'facade' | 'leaf' | 'side';
 export type SidePanelPosition = 'center' | 'left' | 'right';
 export type FramingProfileSide = 'top' | 'bottom' | 'left' | 'right';
+export type OpeningDirection = 'left' | 'right';
 
 export interface FramingProfile {
   enabled: boolean;
@@ -27,4 +28,5 @@ export interface Panel {
   };
   hinges?: boolean;
   lock?: boolean;
+  openingDirection?: OpeningDirection;
 }

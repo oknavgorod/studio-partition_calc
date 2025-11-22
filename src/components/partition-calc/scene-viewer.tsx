@@ -266,24 +266,27 @@ const SceneViewer = ({
         panelGroup.add(hardwareGroup);
         
         if (panel.type === 'leaf') {
+            const hingeSide = panel.openingDirection === 'left' ? -1 : 1;
+            const lockSide = -hingeSide;
+
             if (panel.hinges) {
                 for (let i = 0; i < 3; i++) {
                     const hingeGeom = new THREE.BoxGeometry(10, 100, 10);
                     const hinge = new THREE.Mesh(hingeGeom, hardwareMaterial);
-                    hinge.position.set(-panel.width / 2 - 5, (panel.height / 2 - 200) - i * (panel.height / 2 - 200), 0);
+                    hinge.position.set(hingeSide * (panel.width / 2 + 5), (panel.height / 2 - 200) - i * (panel.height / 2 - 200), 0);
                     hardwareGroup.add(hinge);
                 }
             }
             if (panel.lock) {
                 const lockGeom = new THREE.CylinderGeometry(30, 30, 30, 32);
                 const lock = new THREE.Mesh(lockGeom, hardwareMaterial);
-                lock.position.set(panel.width / 2 - 50, 0, 0);
+                lock.position.set(lockSide * (panel.width / 2 - 50), 0, 0);
                 lock.rotation.x = Math.PI / 2;
                 hardwareGroup.add(lock);
 
                 const handleGeom = new THREE.TorusGeometry(50, 10, 16, 100);
                 const handle = new THREE.Mesh(handleGeom, hardwareMaterial);
-                handle.position.set(panel.width / 2 - 50, 0, 0);
+                handle.position.set(lockSide * (panel.width / 2 - 50), 0, 0);
                 hardwareGroup.add(handle);
             }
         }

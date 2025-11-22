@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import {
   SidebarProvider,
   Sidebar,
@@ -30,7 +30,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -40,6 +40,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
+import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 
 const PANEL_GAP = 20; // 20mm gap between facade panels
 
@@ -124,6 +125,7 @@ export default function PartitionCalcApp() {
         if (type === 'leaf') {
             newPanel.hinges = true;
             newPanel.lock = true;
+            newPanel.openingDirection = 'right';
         }
 
         if (type === 'facade' || type === 'leaf') {
@@ -371,6 +373,25 @@ export default function PartitionCalcApp() {
                             Lock
                           </label>
                         </div>
+                      </div>
+                      <Separator />
+                      <div className="grid gap-2">
+                        <Label>Opening</Label>
+                        <RadioGroup 
+                          defaultValue="right"
+                          value={selectedPanel.openingDirection}
+                          onValueChange={(value: OpeningDirection) => updatePanel(selectedPanel.id, { openingDirection: value })}
+                          className="flex space-x-4"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="left" id="left" />
+                            <Label htmlFor="left">Left</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="right" id="right" />
+                            <Label htmlFor="right">Right</Label>
+                          </div>
+                        </RadioGroup>
                       </div>
                     </>
                   )}
