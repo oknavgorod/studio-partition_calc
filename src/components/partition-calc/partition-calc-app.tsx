@@ -111,11 +111,11 @@ export default function PartitionCalcApp() {
         if (p.id === id) {
           const updatedPanel = { ...p, ...updates };
 
-          if (updates.width) {
+          if (updates.width && !updates.framingProfiles) {
             updatedPanel.framingProfiles.top.length = updates.width;
             updatedPanel.framingProfiles.bottom.length = updates.width;
           }
-          if (updates.height) {
+          if (updates.height && !updates.framingProfiles) {
             updatedPanel.framingProfiles.left.length = updates.height;
             updatedPanel.framingProfiles.right.length = updates.height;
           }
