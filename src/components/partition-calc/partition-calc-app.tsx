@@ -30,7 +30,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -58,10 +58,10 @@ export default function PartitionCalcApp() {
       width: type === 'leaf' ? 0.8 : 1.2,
       height: 2.1,
       framingProfiles: {
-        top: false,
-        bottom: false,
-        left: false,
-        right: false,
+        top: { enabled: false, length: 0 },
+        bottom: { enabled: false, length: 0 },
+        left: { enabled: false, length: 0 },
+        right: { enabled: false, length: 0 },
       },
       position: { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },
@@ -96,8 +96,14 @@ export default function PartitionCalcApp() {
       return;
     }
 
-    setPanels((prev) => [...prev, newPanel as Panel]);
-    setSelectedPanelId(newPanel.id!);
+    const finalPanel = newPanel as Panel;
+    finalPanel.framingProfiles.top.length = finalPanel.width;
+    finalPanel.framingProfiles.bottom.length = finalPanel.width;
+    finalPanel.framingProfiles.left.length = finalPanel.height;
+    finalPanel.framingProfiles.right.length = finalPanel.height;
+
+    setPanels((prev) => [...prev, finalPanel]);
+    setSelectedPanelId(finalPanel.id!);
   };
 
   const updatePanel = (id: string, updates: Partial<Panel>) => {
@@ -105,6 +111,16 @@ export default function PartitionCalcApp() {
       prev.map((p) => {
         if (p.id === id) {
           const updatedPanel = { ...p, ...updates };
+
+          if (updates.width) {
+            updatedPanel.framingProfiles.top.length = updates.width;
+            updatedPanel.framingProfiles.bottom.length = updates.width;
+          }
+          if (updates.height) {
+            updatedPanel.framingProfiles.left.length = updates.height;
+            updatedPanel.framingProfiles.right.length = updates.height;
+          }
+
           if (
             p.type === 'side' &&
             (updates.attachmentPosition || updates.width)
@@ -248,21 +264,46 @@ export default function PartitionCalcApp() {
                   <Separator />
                   <div className="grid gap-2">
                     <Label>Framing Profiles</Label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid gap-4">
                       {Object.keys(selectedPanel.framingProfiles).map((side) => (
-                        <div key={side} className="flex items-center space-x-2">
-                          <Checkbox
-                            id={`frame-${side}`}
-                            checked={selectedPanel.framingProfiles[side as keyof typeof selectedPanel.framingProfiles]}
-                            onCheckedChange={(checked) =>
-                              updatePanel(selectedPanel.id, {
-                                framingProfiles: { ...selectedPanel.framingProfiles, [side]: checked },
-                              })
-                            }
-                          />
-                          <label htmlFor={`frame-${side}`} className="text-sm font-medium leading-none">
-                            {side.charAt(0).toUpperCase() + side.slice(1)}
-                          </label>
+                        <div key={side} className="grid gap-2">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id={`frame-${side}`}
+                              checked={selectedPanel.framingProfiles[side as FramingProfileSide].enabled}
+                              onCheckedChange={(checked) =>
+                                updatePanel(selectedPanel.id, {
+                                  framingProfiles: { 
+                                    ...selectedPanel.framingProfiles, 
+                                    [side]: { ...selectedPanel.framingProfiles[side as FramingProfileSide], enabled: !!checked }
+                                  },
+                                })
+                              }
+                            />
+                            <label htmlFor={`frame-${side}`} className="text-sm font-medium leading-none">
+                              {side.charAt(0).toUpperCase() + side.slice(1)}
+                            </label>
+                          </div>
+                          {selectedPanel.framingProfiles[side as FramingProfileSide].enabled && (
+                            <div className="grid grid-cols-2 items-center gap-2 pl-6">
+                              <Label htmlFor={`frame-length-${side}`} className="text-xs">Length (m)</Label>
+                              <Input
+                                id={`frame-length-${side}`}
+                                type="number"
+                                value={selectedPanel.framingProfiles[side as FramingProfileSide].length}
+                                onChange={(e) =>
+                                  updatePanel(selectedPanel.id, {
+                                    framingProfiles: {
+                                      ...selectedPanel.framingProfiles,
+                                      [side]: { ...selectedPanel.framingProfiles[side as FramingProfileSide], length: parseFloat(e.target.value) || 0 },
+                                    },
+                                  })
+                                }
+                                step="0.01"
+                                className="h-8"
+                              />
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -323,3 +364,5 @@ export default function PartitionCalcApp() {
     </SidebarProvider>
   );
 }
+
+    

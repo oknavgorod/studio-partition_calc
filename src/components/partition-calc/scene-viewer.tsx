@@ -3,14 +3,25 @@
 import { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Panel } from './types';
+import type { Panel, FramingProfileSide } from './types';
 import { PANEL_THICKNESS } from '@/lib/constants';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
+import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
 
 interface SceneViewerProps {
   panels: Panel[];
   selectedPanelId: string | null;
   onPanelSelect: (id: string | null) => void;
 }
+
+const fontLoader = new FontLoader();
+let helvetikerFont: any = null;
+fontLoader.load('https://cdn.jsdelivr.net/npm/three/examples/fonts/helvetiker_regular.typeface.json', (font) => {
+  helvetikerFont = font;
+});
 
 const SceneViewer = ({
   panels,
@@ -147,7 +158,10 @@ const SceneViewer = ({
     const defaultMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.1 });
     const leafMaterial = new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.8, metalness: 0.1 });
     const selectedMaterial = new THREE.MeshStandardMaterial({ color: 0xa7d9ed, emissive: 0x94da77, emissiveIntensity: 0.5, roughness: 0.5 });
-    
+    const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.5, metalness: 0.8 });
+    const dimensionLineMaterial = new LineMaterial({ color: 0x000000, linewidth: 1 / (window.devicePixelRatio * 100) });
+    const dimensionTextMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+
     // Sync panels
     const currentPanelIds = new Set(panels.map(p => p.id));
     
@@ -184,14 +198,104 @@ const SceneViewer = ({
         if (mainMesh) {
             mainMesh.material = isSelected ? selectedMaterial : (panel.type === 'leaf' ? leafMaterial : defaultMaterial);
             
-            // Check if geometry needs update
             const currentGeomParams = (mainMesh.geometry as THREE.BoxGeometry).parameters;
             if (currentGeomParams.width !== panel.width || currentGeomParams.height !== panel.height) {
                 mainMesh.geometry.dispose();
                 mainMesh.geometry = new THREE.BoxGeometry(panel.width, panel.height, PANEL_THICKNESS);
             }
         }
+        
+        // --- Framing Profiles ---
+        let framesGroup = panelGroup.getObjectByName('framesGroup') as THREE.Group;
+        if (!framesGroup) {
+            framesGroup = new THREE.Group();
+            framesGroup.name = 'framesGroup';
+            panelGroup.add(framesGroup);
+        }
+
+        const profileThickness = 0.025; // 2.5cm
+        const sides = Object.keys(panel.framingProfiles) as FramingProfileSide[];
+        sides.forEach(side => {
+            let frameMesh = framesGroup.getObjectByName(`frame_${side}`) as THREE.Mesh;
+            const profile = panel.framingProfiles[side];
+
+            if (profile.enabled) {
+                if (!frameMesh) {
+                    const frameGeom = new THREE.BoxGeometry(1, 1, 1);
+                    frameMesh = new THREE.Mesh(frameGeom, frameMaterial);
+                    frameMesh.name = `frame_${side}`;
+                    framesGroup.add(frameMesh);
+                }
+
+                const length = profile.length;
+                if (side === 'top' || side === 'bottom') {
+                    frameMesh.scale.set(length, profileThickness, profileThickness);
+                    frameMesh.position.set(0, (panel.height / 2) * (side === 'top' ? 1 : -1), PANEL_THICKNESS / 2);
+                } else { // left, right
+                    frameMesh.scale.set(profileThickness, length, profileThickness);
+                    frameMesh.position.set((panel.width / 2) * (side === 'right' ? 1 : -1), 0, PANEL_THICKNESS / 2);
+                }
+            } else if (frameMesh) {
+                framesGroup.remove(frameMesh);
+                frameMesh.geometry.dispose();
+                (frameMesh.material as THREE.Material).dispose();
+            }
+        });
+
+        // --- Dimensions ---
+        let dimensionsGroup = panelGroup.getObjectByName('dimensionsGroup') as THREE.Group;
+        if (dimensionsGroup) {
+          dimensionsGroup.children.forEach(c => {
+            if(c instanceof Line2) {
+              c.geometry.dispose();
+            } else if(c instanceof THREE.Mesh) {
+              c.geometry.dispose();
+            }
+          });
+          panelGroup.remove(dimensionsGroup);
+        }
+        dimensionsGroup = new THREE.Group();
+        dimensionsGroup.name = 'dimensionsGroup';
+        panelGroup.add(dimensionsGroup);
+
+        if (helvetikerFont) {
+            // Width dimension
+            const widthLineGeom = new LineGeometry();
+            widthLineGeom.setPositions([
+                -panel.width / 2, -panel.height / 2 - 0.1, 0,
+                panel.width / 2, -panel.height / 2 - 0.1, 0
+            ]);
+            const widthLine = new Line2(widthLineGeom, dimensionLineMaterial);
+            dimensionsGroup.add(widthLine);
+
+            const widthTextGeom = new TextGeometry(`${panel.width.toFixed(2)}m`, { font: helvetikerFont, size: 0.1, height: 0.01 });
+            widthTextGeom.center();
+            const widthText = new THREE.Mesh(widthTextGeom, dimensionTextMaterial);
+            widthText.position.set(0, -panel.height / 2 - 0.15, 0);
+            dimensionsGroup.add(widthText);
+            
+            // Height dimension
+            const heightLineGeom = new LineGeometry();
+            heightLineGeom.setPositions([
+                -panel.width / 2 - 0.1, -panel.height / 2, 0,
+                -panel.width / 2 - 0.1, panel.height / 2, 0
+            ]);
+            const heightLine = new Line2(heightLineGeom, dimensionLineMaterial);
+            dimensionsGroup.add(heightLine);
+
+            const heightTextGeom = new TextGeometry(`${panel.height.toFixed(2)}m`, { font: helvetikerFont, size: 0.1, height: 0.01 });
+            heightTextGeom.center();
+            const heightText = new THREE.Mesh(heightTextGeom, dimensionTextMaterial);
+            heightText.position.set(-panel.width / 2 - 0.15, 0, 0);
+            heightText.rotation.z = Math.PI / 2;
+            dimensionsGroup.add(heightText);
+        }
     });
+
+    if(rendererRef.current && sceneRef.current && rendererRef.current.domElement.parentElement){
+      dimensionLineMaterial.resolution.set(rendererRef.current.domElement.parentElement.clientWidth, rendererRef.current.domElement.parentElement.clientHeight);
+    }
+
 
   }, [panels, selectedPanelId]);
 
@@ -199,3 +303,5 @@ const SceneViewer = ({
 };
 
 export default SceneViewer;
+
+    
