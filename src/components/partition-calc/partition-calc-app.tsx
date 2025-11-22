@@ -37,7 +37,6 @@ import {
   LayoutTemplate,
   Move3d,
   PanelRight,
-  Plus,
   Trash2,
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
@@ -55,8 +54,8 @@ export default function PartitionCalcApp() {
     const newPanel: Partial<Panel> & { type: PanelType } = {
       id: `panel_${Date.now()}`,
       type,
-      width: type === 'leaf' ? 0.8 : 1.2,
-      height: 2.1,
+      width: type === 'leaf' ? 800 : 1200,
+      height: 2100,
       framingProfiles: {
         top: { enabled: false, length: 0 },
         bottom: { enabled: false, length: 0 },
@@ -75,14 +74,14 @@ export default function PartitionCalcApp() {
     if (type === 'facade' || type === 'leaf') {
       const xOffset = panels
         .filter((p) => p.type === 'facade' || p.type === 'leaf')
-        .reduce((acc, p) => acc + p.width + 0.02, 0); // 2cm gap
+        .reduce((acc, p) => acc + p.width + 20, 0); // 20mm gap
       newPanel.position = { x: xOffset + newPanel.width! / 2, y: newPanel.height! / 2, z: 0 };
     }
 
     if (type === 'side' && selectedPanel && selectedPanel.type === 'facade') {
       newPanel.attachedTo = selectedPanel.id;
       newPanel.attachmentPosition = 'right';
-      newPanel.width = 1; // depth of side panel
+      newPanel.width = 1000; // depth of side panel
       newPanel.height = selectedPanel.height;
       const { x, z } = calculateSidePanelPosition(
         selectedPanel,
@@ -123,7 +122,7 @@ export default function PartitionCalcApp() {
 
           if (
             p.type === 'side' &&
-            (updates.attachmentPosition || updates.width)
+            (updates.attachmentPosition !== undefined || updates.width)
           ) {
             const facade = panels.find((f) => f.id === p.attachedTo);
             if (facade) {
@@ -149,7 +148,7 @@ export default function PartitionCalcApp() {
     } else if (position === 'right') {
         x += facade.width / 2;
     }
-    const z = facade.position.z + sidePanelWidth / 2;
+    const z = facade.position.z - sidePanelWidth / 2 - PANEL_THICKNESS / 2;
     return { x, z };
   };
 
@@ -222,23 +221,23 @@ export default function PartitionCalcApp() {
                   <Separator />
                   <div className="grid grid-cols-2 gap-4">
                     <div className="grid gap-2">
-                      <Label htmlFor="width">Width (m)</Label>
+                      <Label htmlFor="width">Width (mm)</Label>
                       <Input
                         id="width"
                         type="number"
                         value={selectedPanel.width}
                         onChange={(e) => updatePanel(selectedPanel.id, { width: parseFloat(e.target.value) || 0 })}
-                        step="0.01"
+                        step="10"
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="height">Height (m)</Label>
+                      <Label htmlFor="height">Height (mm)</Label>
                       <Input
                         id="height"
                         type="number"
                         value={selectedPanel.height}
                         onChange={(e) => updatePanel(selectedPanel.id, { height: parseFloat(e.target.value) || 0 })}
-                        step="0.01"
+                        step="10"
                       />
                     </div>
                   </div>
@@ -286,7 +285,7 @@ export default function PartitionCalcApp() {
                           </div>
                           {selectedPanel.framingProfiles[side as FramingProfileSide].enabled && (
                             <div className="grid grid-cols-2 items-center gap-2 pl-6">
-                              <Label htmlFor={`frame-length-${side}`} className="text-xs">Length (m)</Label>
+                              <Label htmlFor={`frame-length-${side}`} className="text-xs">Length (mm)</Label>
                               <Input
                                 id={`frame-length-${side}`}
                                 type="number"
@@ -299,7 +298,7 @@ export default function PartitionCalcApp() {
                                     },
                                   })
                                 }
-                                step="0.01"
+                                step="10"
                                 className="h-8"
                               />
                             </div>
@@ -364,5 +363,3 @@ export default function PartitionCalcApp() {
     </SidebarProvider>
   );
 }
-
-    

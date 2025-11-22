@@ -32,6 +32,7 @@ const SceneViewer = ({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const meshesRef = useRef<Map<string, THREE.Object3D>>(new Map());
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -48,10 +49,11 @@ const SceneViewer = ({
       50,
       currentMount.clientWidth / currentMount.clientHeight,
       0.1,
-      1000
+      100000
     );
-    camera.position.set(5, 4, 8);
-    camera.lookAt(0, 1, 0);
+    camera.position.set(5000, 4000, 8000);
+    camera.lookAt(0, 1000, 0);
+    cameraRef.current = camera;
 
     // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -65,7 +67,7 @@ const SceneViewer = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
-    controls.target.set(0, 1, 0);
+    controls.target.set(0, 1000, 0);
     controls.update();
 
     // Lighting
@@ -80,7 +82,7 @@ const SceneViewer = ({
     scene.add(directionalLight);
 
     // Ground
-    const groundGeometry = new THREE.PlaneGeometry(20, 20);
+    const groundGeometry = new THREE.PlaneGeometry(20000, 20000);
     const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.2 });
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
@@ -88,7 +90,7 @@ const SceneViewer = ({
     scene.add(ground);
     
     // Grid
-    const gridHelper = new THREE.GridHelper(20, 20, 0xcccccc, 0xdddddd);
+    const gridHelper = new THREE.GridHelper(20000, 20, 0xcccccc, 0xdddddd);
     scene.add(gridHelper);
 
     // Animation loop
@@ -101,11 +103,11 @@ const SceneViewer = ({
 
     // Resize handler
     const handleResize = () => {
-      if (!mountRef.current) return;
-      camera.aspect =
+      if (!mountRef.current || !cameraRef.current || !rendererRef.current) return;
+      cameraRef.current.aspect =
         mountRef.current.clientWidth / mountRef.current.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(
         mountRef.current.clientWidth,
         mountRef.current.clientHeight
       );
@@ -117,12 +119,12 @@ const SceneViewer = ({
     const mouse = new THREE.Vector2();
 
     const onClick = (event: MouseEvent) => {
-        if (!mountRef.current) return;
-        const rect = renderer.domElement.getBoundingClientRect();
+        if (!mountRef.current || !rendererRef.current || !cameraRef.current) return;
+        const rect = rendererRef.current.domElement.getBoundingClientRect();
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     
-        raycaster.setFromCamera(mouse, camera);
+        raycaster.setFromCamera(mouse, cameraRef.current);
         const intersects = raycaster.intersectObjects(scene.children, true);
     
         let clickedPanelId: string | null = null;
@@ -138,15 +140,19 @@ const SceneViewer = ({
         }
         onPanelSelect(clickedPanelId);
     };
-    renderer.domElement.addEventListener('click', onClick);
+    rendererRef.current.domElement.addEventListener('click', onClick);
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      renderer.domElement.removeEventListener('click', onClick);
-      if (currentMount) {
-        currentMount.removeChild(renderer.domElement);
+      if (rendererRef.current) {
+        rendererRef.current.domElement.removeEventListener('click', onClick);
       }
-      renderer.dispose();
+      if (currentMount && rendererRef.current) {
+        currentMount.removeChild(rendererRef.current.domElement);
+      }
+      if(rendererRef.current) {
+        rendererRef.current.dispose();
+      }
     };
   }, [onPanelSelect]);
 
@@ -159,7 +165,8 @@ const SceneViewer = ({
     const leafMaterial = new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.8, metalness: 0.1 });
     const selectedMaterial = new THREE.MeshStandardMaterial({ color: 0xa7d9ed, emissive: 0x94da77, emissiveIntensity: 0.5, roughness: 0.5 });
     const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.5, metalness: 0.8 });
-    const dimensionLineMaterial = new LineMaterial({ color: 0x000000, linewidth: 1 / (window.devicePixelRatio * 100) });
+    const hardwareMaterial = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.3, metalness: 0.9 });
+    const dimensionLineMaterial = new LineMaterial({ color: 0x000000, linewidth: 1 });
     const dimensionTextMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
 
     // Sync panels
@@ -213,7 +220,7 @@ const SceneViewer = ({
             panelGroup.add(framesGroup);
         }
 
-        const profileThickness = 0.025; // 2.5cm
+        const profileThickness = 25; // 25mm
         const sides = Object.keys(panel.framingProfiles) as FramingProfileSide[];
         sides.forEach(side => {
             let frameMesh = framesGroup.getObjectByName(`frame_${side}`) as THREE.Mesh;
@@ -230,10 +237,12 @@ const SceneViewer = ({
                 const length = profile.length;
                 if (side === 'top' || side === 'bottom') {
                     frameMesh.scale.set(length, profileThickness, profileThickness);
-                    frameMesh.position.set(0, (panel.height / 2) * (side === 'top' ? 1 : -1), PANEL_THICKNESS / 2);
+                    const xOffset = -(length - panel.width) / 2;
+                    frameMesh.position.set(xOffset, (panel.height / 2) * (side === 'top' ? 1 : -1), PANEL_THICKNESS / 2);
                 } else { // left, right
                     frameMesh.scale.set(profileThickness, length, profileThickness);
-                    frameMesh.position.set((panel.width / 2) * (side === 'right' ? 1 : -1), 0, PANEL_THICKNESS / 2);
+                    const yOffset = -(length - panel.height) / 2;
+                    frameMesh.position.set((panel.width / 2) * (side === 'right' ? 1 : -1), yOffset, PANEL_THICKNESS / 2);
                 }
             } else if (frameMesh) {
                 framesGroup.remove(frameMesh);
@@ -241,6 +250,44 @@ const SceneViewer = ({
                 (frameMesh.material as THREE.Material).dispose();
             }
         });
+
+        // --- Hardware ---
+        let hardwareGroup = panelGroup.getObjectByName('hardwareGroup') as THREE.Group;
+        if (hardwareGroup) {
+          hardwareGroup.children.forEach(c => {
+             if(c instanceof THREE.Mesh) {
+              c.geometry.dispose();
+            }
+          });
+          panelGroup.remove(hardwareGroup);
+        }
+        hardwareGroup = new THREE.Group();
+        hardwareGroup.name = 'hardwareGroup';
+        panelGroup.add(hardwareGroup);
+        
+        if (panel.type === 'leaf') {
+            if (panel.hinges) {
+                for (let i = 0; i < 3; i++) {
+                    const hingeGeom = new THREE.BoxGeometry(10, 100, 10);
+                    const hinge = new THREE.Mesh(hingeGeom, hardwareMaterial);
+                    hinge.position.set(-panel.width / 2 - 5, (panel.height / 2 - 200) - i * (panel.height / 2 - 200), 0);
+                    hardwareGroup.add(hinge);
+                }
+            }
+            if (panel.lock) {
+                const lockGeom = new THREE.CylinderGeometry(30, 30, 30, 32);
+                const lock = new THREE.Mesh(lockGeom, hardwareMaterial);
+                lock.position.set(panel.width / 2 - 50, 0, 0);
+                lock.rotation.x = Math.PI / 2;
+                hardwareGroup.add(lock);
+
+                const handleGeom = new THREE.TorusGeometry(50, 10, 16, 100);
+                const handle = new THREE.Mesh(handleGeom, hardwareMaterial);
+                handle.position.set(panel.width / 2 - 50, 0, 0);
+                hardwareGroup.add(handle);
+            }
+        }
+
 
         // --- Dimensions ---
         let dimensionsGroup = panelGroup.getObjectByName('dimensionsGroup') as THREE.Group;
@@ -259,34 +306,38 @@ const SceneViewer = ({
         panelGroup.add(dimensionsGroup);
 
         if (helvetikerFont) {
+            const lineOffset = 100;
+            const textOffset = 150;
+            const textSize = 50;
+
             // Width dimension
             const widthLineGeom = new LineGeometry();
             widthLineGeom.setPositions([
-                -panel.width / 2, -panel.height / 2 - 0.1, 0,
-                panel.width / 2, -panel.height / 2 - 0.1, 0
+                -panel.width / 2, -panel.height / 2 - lineOffset, 0,
+                panel.width / 2, -panel.height / 2 - lineOffset, 0
             ]);
             const widthLine = new Line2(widthLineGeom, dimensionLineMaterial);
             dimensionsGroup.add(widthLine);
 
-            const widthTextGeom = new TextGeometry(`${panel.width.toFixed(2)}m`, { font: helvetikerFont, size: 0.1, height: 0.01 });
+            const widthTextGeom = new TextGeometry(`${panel.width.toFixed(0)}`, { font: helvetikerFont, size: textSize, height: 1 });
             widthTextGeom.center();
             const widthText = new THREE.Mesh(widthTextGeom, dimensionTextMaterial);
-            widthText.position.set(0, -panel.height / 2 - 0.15, 0);
+            widthText.position.set(0, -panel.height / 2 - textOffset, 0);
             dimensionsGroup.add(widthText);
             
             // Height dimension
             const heightLineGeom = new LineGeometry();
             heightLineGeom.setPositions([
-                -panel.width / 2 - 0.1, -panel.height / 2, 0,
-                -panel.width / 2 - 0.1, panel.height / 2, 0
+                -panel.width / 2 - lineOffset, -panel.height / 2, 0,
+                -panel.width / 2 - lineOffset, panel.height / 2, 0
             ]);
             const heightLine = new Line2(heightLineGeom, dimensionLineMaterial);
             dimensionsGroup.add(heightLine);
 
-            const heightTextGeom = new TextGeometry(`${panel.height.toFixed(2)}m`, { font: helvetikerFont, size: 0.1, height: 0.01 });
+            const heightTextGeom = new TextGeometry(`${panel.height.toFixed(0)}`, { font: helvetikerFont, size: textSize, height: 1 });
             heightTextGeom.center();
             const heightText = new THREE.Mesh(heightTextGeom, dimensionTextMaterial);
-            heightText.position.set(-panel.width / 2 - 0.15, 0, 0);
+            heightText.position.set(-panel.width / 2 - textOffset, 0, 0);
             heightText.rotation.z = Math.PI / 2;
             dimensionsGroup.add(heightText);
         }
@@ -296,12 +347,9 @@ const SceneViewer = ({
       dimensionLineMaterial.resolution.set(rendererRef.current.domElement.parentElement.clientWidth, rendererRef.current.domElement.parentElement.clientHeight);
     }
 
-
   }, [panels, selectedPanelId]);
 
   return <div ref={mountRef} className="w-full h-full" />;
 };
 
 export default SceneViewer;
-
-    

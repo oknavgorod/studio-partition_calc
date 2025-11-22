@@ -11,8 +11,8 @@ export interface FramingProfile {
 export interface Panel {
   id: string;
   type: PanelType;
-  width: number; // in meters
-  height: number; // in meters
+  width: number; // in mm
+  height: number; // in mm
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
   // for side panels
@@ -28,5 +28,3 @@ export interface Panel {
   hinges?: boolean;
   lock?: boolean;
 }
-
-    
