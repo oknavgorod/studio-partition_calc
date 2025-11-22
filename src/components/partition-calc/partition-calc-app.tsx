@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   SidebarProvider,
   Sidebar,
@@ -41,6 +41,8 @@ import {
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
 
+const PANEL_GAP = 20; // 20mm gap between facade panels
+
 export default function PartitionCalcApp() {
   const [panels, setPanels] = useState<Panel[]>([]);
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
@@ -50,98 +52,28 @@ export default function PartitionCalcApp() {
     [panels, selectedPanelId]
   );
 
-  const addPanel = (type: PanelType) => {
-    const newPanel: Partial<Panel> & { type: PanelType } = {
-      id: `panel_${Date.now()}`,
-      type,
-      width: type === 'leaf' ? 800 : 1200,
-      height: 2100,
-      framingProfiles: {
-        top: { enabled: false, length: 0 },
-        bottom: { enabled: false, length: 0 },
-        left: { enabled: false, length: 0 },
-        right: { enabled: false, length: 0 },
-      },
-      position: { x: 0, y: 0, z: 0 },
-      rotation: { x: 0, y: 0, z: 0 },
-    };
+  const calculateFacadePositions = useCallback((currentPanels: Panel[]): Panel[] => {
+    let xOffset = 0;
+    const facadePanels = currentPanels
+      .filter((p) => p.type === 'facade' || p.type === 'leaf')
+      .sort((a, b) => a.position.x - b.position.x);
+    
+    const updatedFacadePanels = facadePanels.map((panel) => {
+        const newX = xOffset + panel.width / 2;
+        const updatedPanel = {
+          ...panel,
+          position: { ...panel.position, x: newX },
+        };
+        xOffset += panel.width + PANEL_GAP;
+        return updatedPanel;
+    });
 
-    if (type === 'leaf') {
-      newPanel.hinges = true;
-      newPanel.lock = true;
-    }
+    const facadeMap = new Map(updatedFacadePanels.map(p => [p.id, p]));
 
-    if (type === 'facade' || type === 'leaf') {
-      const xOffset = panels
-        .filter((p) => p.type === 'facade' || p.type === 'leaf')
-        .reduce((acc, p) => acc + p.width + 20, 0); // 20mm gap
-      newPanel.position = { x: xOffset + newPanel.width! / 2, y: newPanel.height! / 2, z: 0 };
-    }
+    return currentPanels.map(p => facadeMap.get(p.id) || p);
+  }, []);
 
-    if (type === 'side' && selectedPanel && selectedPanel.type === 'facade') {
-      newPanel.attachedTo = selectedPanel.id;
-      newPanel.attachmentPosition = 'right';
-      newPanel.width = 1000; // depth of side panel
-      newPanel.height = selectedPanel.height;
-      const { x, z } = calculateSidePanelPosition(
-        selectedPanel,
-        'right',
-        newPanel.width
-      );
-      newPanel.position = { x, y: newPanel.height! / 2, z };
-      newPanel.rotation = { x: 0, y: Math.PI / 2, z: 0 };
-    } else if (type === 'side') {
-      alert('Please select a facade panel to attach the side panel to.');
-      return;
-    }
-
-    const finalPanel = newPanel as Panel;
-    finalPanel.framingProfiles.top.length = finalPanel.width;
-    finalPanel.framingProfiles.bottom.length = finalPanel.width;
-    finalPanel.framingProfiles.left.length = finalPanel.height;
-    finalPanel.framingProfiles.right.length = finalPanel.height;
-
-    setPanels((prev) => [...prev, finalPanel]);
-    setSelectedPanelId(finalPanel.id!);
-  };
-
-  const updatePanel = (id: string, updates: Partial<Panel>) => {
-    setPanels((prev) =>
-      prev.map((p) => {
-        if (p.id === id) {
-          const updatedPanel = { ...p, ...updates };
-
-          if (updates.width && !updates.framingProfiles) {
-            updatedPanel.framingProfiles.top.length = updates.width;
-            updatedPanel.framingProfiles.bottom.length = updates.width;
-          }
-          if (updates.height && !updates.framingProfiles) {
-            updatedPanel.framingProfiles.left.length = updates.height;
-            updatedPanel.framingProfiles.right.length = updates.height;
-          }
-
-          if (
-            p.type === 'side' &&
-            (updates.attachmentPosition !== undefined || updates.width)
-          ) {
-            const facade = panels.find((f) => f.id === p.attachedTo);
-            if (facade) {
-              const { x, z } = calculateSidePanelPosition(
-                facade,
-                updatedPanel.attachmentPosition!,
-                updatedPanel.width
-              );
-              updatedPanel.position = { ...updatedPanel.position, x, z };
-            }
-          }
-          return updatedPanel;
-        }
-        return p;
-      })
-    );
-  };
-  
-  const calculateSidePanelPosition = (facade: Panel, position: SidePanelPosition, sidePanelWidth: number) => {
+  const calculateSidePanelPosition = useCallback((facade: Panel, position: SidePanelPosition, sidePanelWidth: number) => {
     let x = facade.position.x;
     if (position === 'left') {
         x -= facade.width / 2;
@@ -150,11 +82,117 @@ export default function PartitionCalcApp() {
     }
     const z = facade.position.z - sidePanelWidth / 2 - PANEL_THICKNESS / 2;
     return { x, z };
+  }, []);
+
+  const repositionPanels = useCallback((panelsToUpdate: Panel[]): Panel[] => {
+      let repositioned = calculateFacadePositions(panelsToUpdate);
+
+      repositioned = repositioned.map(panel => {
+          if (panel.type === 'side' && panel.attachedTo) {
+              const facade = repositioned.find(f => f.id === panel.attachedTo);
+              if (facade) {
+                  const { x, z } = calculateSidePanelPosition(facade, panel.attachmentPosition!, panel.width);
+                  return { ...panel, position: { ...panel.position, x, z } };
+              }
+          }
+          return panel;
+      });
+
+      return repositioned;
+  }, [calculateFacadePositions, calculateSidePanelPosition]);
+
+
+  const addPanel = (type: PanelType) => {
+    setPanels(prevPanels => {
+        let newPanels = [...prevPanels];
+
+        const newPanel: Partial<Panel> & { type: PanelType } = {
+            id: `panel_${Date.now()}`,
+            type,
+            width: type === 'leaf' ? 800 : 1200,
+            height: 2100,
+            framingProfiles: {
+                top: { enabled: false, length: 0 },
+                bottom: { enabled: false, length: 0 },
+                left: { enabled: false, length: 0 },
+                right: { enabled: false, length: 0 },
+            },
+            position: { x: 0, y: 0, z: 0 },
+            rotation: { x: 0, y: 0, z: 0 },
+        };
+
+        if (type === 'leaf') {
+            newPanel.hinges = true;
+            newPanel.lock = true;
+        }
+
+        if (type === 'facade' || type === 'leaf') {
+            const facadePanels = newPanels.filter(p => p.type === 'facade' || p.type === 'leaf');
+            const xOffset = facadePanels.reduce((acc, p) => acc + p.width + PANEL_GAP, 0);
+            newPanel.position = { x: xOffset + newPanel.width! / 2, y: newPanel.height! / 2, z: 0 };
+        }
+
+        if (type === 'side' && selectedPanel && selectedPanel.type === 'facade') {
+            newPanel.attachedTo = selectedPanel.id;
+            newPanel.attachmentPosition = 'right';
+            newPanel.width = 1000;
+            newPanel.height = selectedPanel.height;
+            const { x, z } = calculateSidePanelPosition(selectedPanel, 'right', newPanel.width);
+            newPanel.position = { x, y: newPanel.height! / 2, z };
+            newPanel.rotation = { x: 0, y: Math.PI / 2, z: 0 };
+        } else if (type === 'side') {
+            alert('Please select a facade panel to attach the side panel to.');
+            return prevPanels;
+        }
+
+        const finalPanel = newPanel as Panel;
+        finalPanel.framingProfiles.top.length = finalPanel.width;
+        finalPanel.framingProfiles.bottom.length = finalPanel.width;
+        finalPanel.framingProfiles.left.length = finalPanel.height;
+        finalPanel.framingProfiles.right.length = finalPanel.height;
+
+        newPanels.push(finalPanel);
+        setSelectedPanelId(finalPanel.id);
+        
+        return repositionPanels(newPanels);
+    });
+  };
+
+  const updatePanel = (id: string, updates: Partial<Panel>) => {
+    setPanels(prev => {
+        let panelUpdated = false;
+        const updatedPanels = prev.map(p => {
+            if (p.id === id) {
+                panelUpdated = true;
+                const updatedPanel = { ...p, ...updates };
+
+                if (updates.width && !updates.framingProfiles) {
+                    updatedPanel.framingProfiles.top.length = updates.width;
+                    updatedPanel.framingProfiles.bottom.length = updates.width;
+                }
+                if (updates.height && !updates.framingProfiles) {
+                    updatedPanel.framingProfiles.left.length = updates.height;
+                    updatedPanel.framingProfiles.right.length = updates.height;
+                }
+                return updatedPanel;
+            }
+            return p;
+        });
+
+        if (panelUpdated) {
+            return repositionPanels(updatedPanels);
+        }
+
+        return prev;
+    });
   };
 
   const deletePanel = (id: string) => {
-    setPanels((prev) => prev.filter((p) => p.id !== id));
-    setSelectedPanelId(null);
+      setPanels((prev) => {
+        const remainingPanels = prev.filter((p) => p.id !== id);
+        setSelectedPanelId(null);
+        return repositionPanels(remainingPanels);
+      });
   };
 
   const exportToPdf = () => {
