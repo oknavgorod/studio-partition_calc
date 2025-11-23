@@ -342,13 +342,19 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         let dimensionsGroup = panelGroup.getObjectByName('dimensionsGroup') as THREE.Group;
         if (dimensionsGroup) {
           dimensionsGroup.children.forEach(c => {
-            if(c instanceof Line2) {
-              c.geometry.dispose();
-            } else if(c instanceof THREE.Mesh) {
-              c.geometry.dispose();
+            const mesh = c as THREE.Mesh; // Line2 is a Mesh
+            if (mesh.geometry) {
+              mesh.geometry.dispose();
+            }
+            if (mesh.material) {
+              if (Array.isArray(mesh.material)) {
+                mesh.material.forEach(m => m.dispose());
+              } else {
+                mesh.material.dispose();
+              }
             }
           });
-          panelGroup.remove(dimensionsGroup);
+          mainMesh.remove(dimensionsGroup);
         }
         dimensionsGroup = new THREE.Group();
         dimensionsGroup.name = 'dimensionsGroup';
@@ -403,3 +409,4 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
+
