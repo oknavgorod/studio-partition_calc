@@ -14,6 +14,7 @@ export interface Panel {
   type: PanelType;
   width: number; // in mm
   height: number; // in mm
+  creationTime: number;
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
   // for side panels
@@ -30,3 +31,5 @@ export interface Panel {
   lock?: boolean;
   openingDirection?: OpeningDirection;
 }
+
+    

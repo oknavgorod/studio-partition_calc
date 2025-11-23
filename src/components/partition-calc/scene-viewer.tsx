@@ -37,10 +37,12 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
   const meshesRef = useRef<Map<string, THREE.Object3D>>(new Map());
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
 
   useImperativeHandle(ref, () => ({
     exportToPng: () => {
       if (rendererRef.current) {
+        rendererRef.current.render(sceneRef.current!, cameraRef.current!);
         return rendererRef.current.domElement.toDataURL('image/png');
       }
     },
@@ -81,6 +83,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
     controls.dampingFactor = 0.05;
     controls.target.set(0, 1000, 0);
     controls.update();
+    controlsRef.current = controls;
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
@@ -165,6 +168,9 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
       if(rendererRef.current) {
         rendererRef.current.dispose();
       }
+      if (controlsRef.current) {
+        controlsRef.current.dispose();
+      }
     };
   }, [onPanelSelect]);
 
@@ -191,6 +197,8 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             meshesRef.current.delete(id);
         }
     });
+
+    const allPanelsGroup = new THREE.Group();
 
     panels.forEach((panel) => {
         let panelGroup = meshesRef.current.get(panel.id) as THREE.Group;
@@ -356,7 +364,31 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             heightText.rotation.z = Math.PI / 2;
             dimensionsGroup.add(heightText);
         }
+
+        allPanelsGroup.add(panelGroup.clone());
     });
+
+    if (panels.length > 0 && cameraRef.current && controlsRef.current) {
+        const boundingBox = new THREE.Box3().setFromObject(allPanelsGroup);
+        const center = boundingBox.getCenter(new THREE.Vector3());
+        const size = boundingBox.getSize(new THREE.Vector3());
+
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const fov = cameraRef.current.fov * (Math.PI / 180);
+        let cameraZ = Math.abs(maxDim / 2 * Math.tan(fov * 2));
+        
+        cameraZ *= 1.5; // zoom out a bit (80% of view)
+
+        const minZ = boundingBox.min.z;
+        const cameraToFarEdge = ( minZ < 0 ) ? -minZ + cameraZ : cameraZ;
+
+        controlsRef.current.target.copy(center);
+        cameraRef.current.position.set(center.x, center.y, center.z + cameraToFarEdge);
+        cameraRef.current.lookAt(center);
+        
+        controlsRef.current.update();
+    }
+
 
     if(rendererRef.current && sceneRef.current && rendererRef.current.domElement.parentElement){
       dimensionLineMaterial.resolution.set(rendererRef.current.domElement.parentElement.clientWidth, rendererRef.current.domElement.parentElement.clientHeight);
@@ -369,3 +401,5 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
+
+    
