@@ -181,7 +181,7 @@ export default function PartitionCalcApp() {
                 panelUpdated = true;
                 const updatedPanel = { ...p, ...updates };
 
-                if (updates.width !== undefined && p.type !== 'side') {
+                if (updates.width !== undefined && (p.type === 'facade' || p.type === 'leaf' || p.type === 'side')) {
                   needsReposition = true;
                 }
 
@@ -550,4 +550,3 @@ export default function PartitionCalcApp() {
   );
 }
 
-    

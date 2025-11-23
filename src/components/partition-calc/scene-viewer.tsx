@@ -257,7 +257,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         }
         
         // --- Framing Profiles ---
-        let framesGroup = panelGroup.getObjectByName('framesGroup') as THREE.Group;
+        let framesGroup = mainMesh.getObjectByName('framesGroup') as THREE.Group;
         if (!framesGroup) {
             framesGroup = new THREE.Group();
             framesGroup.name = 'framesGroup';
@@ -281,11 +281,11 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
                 const length = profile.length;
                 if (side === 'top' || side === 'bottom') {
                     frameMesh.scale.set(length, profileThickness, profileThickness);
-                    const xOffset = -(length - panel.width) / 2;
+                    const xOffset = -(panel.width - length) / 2;
                     frameMesh.position.set(xOffset, (panel.height / 2) * (side === 'top' ? 1 : -1), PANEL_THICKNESS / 2);
                 } else { // left, right
                     frameMesh.scale.set(profileThickness, length, profileThickness);
-                    const yOffset = -(length - panel.height) / 2;
+                    const yOffset = -(panel.height - length) / 2;
                     frameMesh.position.set((panel.width / 2) * (side === 'right' ? 1 : -1), yOffset, PANEL_THICKNESS / 2);
                 }
             } else if (frameMesh) {
@@ -298,18 +298,24 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         });
 
         // --- Hardware ---
-        let hardwareGroup = panelGroup.getObjectByName('hardwareGroup') as THREE.Group;
+        let hardwareGroup = mainMesh.getObjectByName('hardwareGroup') as THREE.Group;
         if (hardwareGroup) {
-          hardwareGroup.children.forEach(c => {
-             if(c instanceof THREE.Mesh) {
-              c.geometry.dispose();
+            // Dispose and remove all children
+            while(hardwareGroup.children.length > 0){ 
+                const child = hardwareGroup.children[0];
+                if(child instanceof THREE.Mesh) {
+                    child.geometry.dispose();
+                    if(child.material instanceof THREE.Material) {
+                        child.material.dispose();
+                    }
+                }
+                hardwareGroup.remove(child); 
             }
-          });
-          panelGroup.remove(hardwareGroup);
+        } else {
+            hardwareGroup = new THREE.Group();
+            hardwareGroup.name = 'hardwareGroup';
+            mainMesh.add(hardwareGroup);
         }
-        hardwareGroup = new THREE.Group();
-        hardwareGroup.name = 'hardwareGroup';
-        mainMesh.add(hardwareGroup); // Add to mainMesh to pivot with it
         
         if (panel.type === 'leaf') {
             const hingeSide = panel.openingDirection === 'left' ? -1 : 1;
@@ -339,26 +345,27 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 
 
         // --- Dimensions ---
-        let dimensionsGroup = panelGroup.getObjectByName('dimensionsGroup') as THREE.Group;
+        let dimensionsGroup = mainMesh.getObjectByName('dimensionsGroup') as THREE.Group;
         if (dimensionsGroup) {
-          dimensionsGroup.children.forEach(c => {
-            const mesh = c as THREE.Mesh; // Line2 is a Mesh
-            if (mesh.geometry) {
-              mesh.geometry.dispose();
-            }
-            if (mesh.material) {
-              if (Array.isArray(mesh.material)) {
-                mesh.material.forEach(m => m.dispose());
-              } else {
-                mesh.material.dispose();
+          while(dimensionsGroup.children.length > 0){ 
+              const child = dimensionsGroup.children[0];
+              if (child instanceof THREE.Mesh) { // Line2 is a Mesh
+                if (child.geometry) child.geometry.dispose();
+                if (child.material) {
+                  if (Array.isArray(child.material)) {
+                    child.material.forEach(m => m.dispose());
+                  } else {
+                    child.material.dispose();
+                  }
+                }
               }
-            }
-          });
-          mainMesh.remove(dimensionsGroup);
+              dimensionsGroup.remove(child);
+          }
+        } else {
+            dimensionsGroup = new THREE.Group();
+            dimensionsGroup.name = 'dimensionsGroup';
+            mainMesh.add(dimensionsGroup); // Add to mainMesh to pivot with it
         }
-        dimensionsGroup = new THREE.Group();
-        dimensionsGroup.name = 'dimensionsGroup';
-        mainMesh.add(dimensionsGroup); // Add to mainMesh to pivot with it
 
         if (helvetikerFont) {
             const lineOffset = 100;
@@ -409,4 +416,5 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
+
 
