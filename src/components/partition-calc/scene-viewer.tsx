@@ -198,8 +198,6 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         }
     });
 
-    const allPanelsGroup = new THREE.Group();
-
     panels.forEach((panel) => {
         let panelGroup = meshesRef.current.get(panel.id) as THREE.Group;
         const isSelected = panel.id === selectedPanelId;
@@ -364,31 +362,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             heightText.rotation.z = Math.PI / 2;
             dimensionsGroup.add(heightText);
         }
-
-        allPanelsGroup.add(panelGroup.clone());
     });
-
-    if (panels.length > 0 && cameraRef.current && controlsRef.current) {
-        const boundingBox = new THREE.Box3().setFromObject(allPanelsGroup);
-        const center = boundingBox.getCenter(new THREE.Vector3());
-        const size = boundingBox.getSize(new THREE.Vector3());
-
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const fov = cameraRef.current.fov * (Math.PI / 180);
-        let cameraZ = Math.abs(maxDim / 2 * Math.tan(fov * 2));
-        
-        cameraZ *= 1.5; // zoom out a bit (80% of view)
-
-        const minZ = boundingBox.min.z;
-        const cameraToFarEdge = ( minZ < 0 ) ? -minZ + cameraZ : cameraZ;
-
-        controlsRef.current.target.copy(center);
-        cameraRef.current.position.set(center.x, center.y, center.z + cameraToFarEdge);
-        cameraRef.current.lookAt(center);
-        
-        controlsRef.current.update();
-    }
-
 
     if(rendererRef.current && sceneRef.current && rendererRef.current.domElement.parentElement){
       dimensionLineMaterial.resolution.set(rendererRef.current.domElement.parentElement.clientWidth, rendererRef.current.domElement.parentElement.clientHeight);
@@ -401,5 +375,3 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
-
-    
