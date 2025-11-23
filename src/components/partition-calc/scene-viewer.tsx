@@ -372,34 +372,6 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
       dimensionLineMaterial.resolution.set(rendererRef.current.domElement.parentElement.clientWidth, rendererRef.current.domElement.parentElement.clientHeight);
     }
 
-    if (panels.length > 0 && cameraRef.current && controlsRef.current) {
-      const boundingBox = new THREE.Box3();
-      meshesRef.current.forEach(mesh => {
-        const meshBox = new THREE.Box3().setFromObject(mesh);
-        boundingBox.union(meshBox);
-      });
-
-      const center = new THREE.Vector3();
-      boundingBox.getCenter(center);
-      const size = new THREE.Vector3();
-      boundingBox.getSize(size);
-
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const fov = cameraRef.current.fov * (Math.PI / 180);
-      let cameraZ = Math.abs(maxDim / 2 / Math.tan(fov / 2));
-      cameraZ *= 1.5; // zoom out a bit (80% of view)
-
-      cameraRef.current.position.set(center.x, center.y, center.z + cameraZ);
-      controlsRef.current.target.set(center.x, center.y, center.z);
-      controlsRef.current.update();
-    } else if (panels.length === 0 && cameraRef.current && controlsRef.current) {
-        // Reset camera to default if no panels
-        cameraRef.current.position.set(5000, 4000, 8000);
-        controlsRef.current.target.set(0, 1000, 0);
-        controlsRef.current.update();
-    }
-
-
   }, [panels, selectedPanelId]);
 
   return <div ref={mountRef} className="w-full h-full" />;
@@ -407,5 +379,3 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
-
-    
