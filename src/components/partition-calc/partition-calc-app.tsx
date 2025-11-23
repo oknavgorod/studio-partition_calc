@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import {
   SidebarProvider,
   Sidebar,
@@ -30,6 +30,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
+import type { SceneViewerHandle } from './scene-viewer';
 import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection } from './types';
 import {
   DoorOpen,
@@ -47,6 +48,7 @@ const PANEL_GAP = 20; // 20mm gap between facade panels
 export default function PartitionCalcApp() {
   const [panels, setPanels] = useState<Panel[]>([]);
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
+  const sceneViewerRef = useRef<SceneViewerHandle>(null);
 
   const selectedPanel = useMemo(
     () => panels.find((p) => p.id === selectedPanelId) || null,
@@ -197,9 +199,16 @@ export default function PartitionCalcApp() {
       });
   };
 
-  const exportToPdf = () => {
-    console.log('Exporting to PDF...');
-    alert('PDF export functionality is not yet implemented.');
+  const exportToPng = () => {
+    if (sceneViewerRef.current) {
+      const dataUrl = sceneViewerRef.current.exportToPng();
+      if (dataUrl) {
+        const link = document.createElement('a');
+        link.download = 'partition-design.png';
+        link.href = dataUrl;
+        link.click();
+      }
+    }
   };
 
   return (
@@ -407,12 +416,13 @@ export default function PartitionCalcApp() {
             <SidebarTrigger />
           </div>
           <div className="absolute top-2 right-2 z-10">
-            <Button onClick={exportToPdf}>
+            <Button onClick={exportToPng}>
               <FileDown className="mr-2" />
-              Export PDF
+              Export PNG
             </Button>
           </div>
           <SceneViewer
+            ref={sceneViewerRef}
             panels={panels}
             selectedPanelId={selectedPanelId}
             onPanelSelect={setSelectedPanelId}

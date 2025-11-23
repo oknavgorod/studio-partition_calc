@@ -1,6 +1,6 @@
 
 'use client';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useImperativeHandle, forwardRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Panel, FramingProfileSide } from './types';
@@ -17,22 +17,34 @@ interface SceneViewerProps {
   onPanelSelect: (id: string | null) => void;
 }
 
+export interface SceneViewerHandle {
+  exportToPng: () => string | undefined;
+}
+
 const fontLoader = new FontLoader();
 let helvetikerFont: any = null;
 fontLoader.load('https://cdn.jsdelivr.net/npm/three/examples/fonts/helvetiker_regular.typeface.json', (font) => {
   helvetikerFont = font;
 });
 
-const SceneViewer = ({
+const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
   panels,
   selectedPanelId,
   onPanelSelect,
-}: SceneViewerProps) => {
+}, ref) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const meshesRef = useRef<Map<string, THREE.Object3D>>(new Map());
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    exportToPng: () => {
+      if (rendererRef.current) {
+        return rendererRef.current.domElement.toDataURL('image/png');
+      }
+    },
+  }));
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -56,7 +68,7 @@ const SceneViewer = ({
     cameraRef.current = camera;
 
     // Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
@@ -353,6 +365,7 @@ const SceneViewer = ({
   }, [panels, selectedPanelId]);
 
   return <div ref={mountRef} className="w-full h-full" />;
-};
+});
+SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
