@@ -5,11 +5,14 @@ export type FramingProfileSide = 'top' | 'bottom' | 'left' | 'right';
 export type OpeningDirection = 'left' | 'right';
 export type RotationPivot = 'left' | 'center' | 'right';
 export type SidePanelInstallation = 'inside' | 'outside';
+export type VerticalProfileExtension = 'up' | 'down' | 'symmetric';
+export type HorizontalProfileExtension = 'left' | 'right' | 'symmetric';
 
 
 export interface FramingProfile {
   enabled: boolean;
   length: number;
+  extensionDirection: VerticalProfileExtension | HorizontalProfileExtension;
 }
 
 export interface Panel {

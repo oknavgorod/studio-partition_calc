@@ -3,7 +3,7 @@
 import { useRef, useEffect, useImperativeHandle, forwardRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Panel, FramingProfileSide } from './types';
+import type { Panel, FramingProfileSide, VerticalProfileExtension, HorizontalProfileExtension } from './types';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -232,7 +232,25 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             panelGroup.add(mainMesh);
         }
 
-        panelGroup.position.set(panel.position.x, panel.position.y, panel.position.z);
+        if (panel.type === 'side' && panel.attachedTo) {
+             const facade = panels.find(p => p.id === panel.attachedTo);
+             if (facade) {
+                const zSign = panel.installation === 'outside' ? 1 : -1;
+                const sidePanelOffset = panel.width / 2 + PANEL_THICKNESS / 2;
+
+                let x = facade.position.x;
+                if (panel.attachmentPosition === 'left') {
+                    x -= facade.width / 2;
+                } else if (panel.attachmentPosition === 'right') {
+                    x += facade.width / 2;
+                }
+                
+                panelGroup.position.set(x, panel.position.y, facade.position.z + (zSign * sidePanelOffset));
+             }
+        } else {
+             panelGroup.position.set(panel.position.x, panel.position.y, panel.position.z);
+        }
+       
         panelGroup.rotation.set(panel.rotation.x, panel.rotation.y, panel.rotation.z);
 
         const mainMesh = panelGroup.getObjectByName("mainMesh") as THREE.Mesh;
@@ -281,11 +299,29 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
                 const length = profile.length;
                 if (side === 'top' || side === 'bottom') {
                     frameMesh.scale.set(length, profileThickness, profileThickness);
-                    const xOffset = -(panel.width - length) / 2;
+                    const extension = length - panel.width;
+                    let xOffset = 0;
+                    const dir = profile.extensionDirection as HorizontalProfileExtension;
+
+                    if (dir === 'left') {
+                      xOffset = -extension / 2;
+                    } else if (dir === 'right') {
+                      xOffset = extension / 2;
+                    } // 'symmetric' is 0
+
                     frameMesh.position.set(xOffset, (panel.height / 2) * (side === 'top' ? 1 : -1), PANEL_THICKNESS / 2);
                 } else { // left, right
                     frameMesh.scale.set(profileThickness, length, profileThickness);
-                    const yOffset = -(panel.height - length) / 2;
+                    const extension = length - panel.height;
+                    let yOffset = 0;
+                    const dir = profile.extensionDirection as VerticalProfileExtension;
+                    
+                    if (dir === 'down') {
+                      yOffset = -extension / 2;
+                    } else if (dir === 'up') {
+                      yOffset = extension / 2;
+                    } // 'symmetric' is 0
+                    
                     frameMesh.position.set((panel.width / 2) * (side === 'right' ? 1 : -1), yOffset, PANEL_THICKNESS / 2);
                 }
             } else if (frameMesh) {
@@ -305,8 +341,10 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
                 const child = hardwareGroup.children[0];
                 if(child instanceof THREE.Mesh) {
                     child.geometry.dispose();
-                    if(child.material instanceof THREE.Material) {
-                        child.material.dispose();
+                    if(Array.isArray(child.material)) {
+                      child.material.forEach(m => m.dispose());
+                    } else if (child.material instanceof THREE.Material) {
+                      child.material.dispose();
                     }
                 }
                 hardwareGroup.remove(child); 
@@ -349,7 +387,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         if (dimensionsGroup) {
           while(dimensionsGroup.children.length > 0){ 
               const child = dimensionsGroup.children[0];
-              if (child instanceof THREE.Mesh) { // Line2 is a Mesh
+              if (child instanceof THREE.Mesh) { // Line2 and Text are Meshes
                 if (child.geometry) child.geometry.dispose();
                 if (child.material) {
                   if (Array.isArray(child.material)) {
@@ -416,5 +454,3 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
-
-

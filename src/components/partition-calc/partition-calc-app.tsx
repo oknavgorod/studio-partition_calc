@@ -31,7 +31,7 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
 import type { SceneViewerHandle } from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -124,10 +124,10 @@ export default function PartitionCalcApp() {
             height: 2100,
             creationTime,
             framingProfiles: {
-                top: { enabled: false, length: 0 },
-                bottom: { enabled: false, length: 0 },
-                left: { enabled: false, length: 0 },
-                right: { enabled: false, length: 0 },
+                top: { enabled: false, length: 0, extensionDirection: 'left' },
+                bottom: { enabled: false, length: 0, extensionDirection: 'left' },
+                left: { enabled: false, length: 0, extensionDirection: 'down' },
+                right: { enabled: false, length: 0, extensionDirection: 'down' },
             },
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
@@ -430,17 +430,17 @@ export default function PartitionCalcApp() {
                   <div className="grid gap-2">
                     <Label>Framing Profiles</Label>
                     <div className="grid gap-4">
-                      {Object.keys(selectedPanel.framingProfiles).map((side) => (
+                      {(Object.keys(selectedPanel.framingProfiles) as FramingProfileSide[]).map((side) => (
                         <div key={side} className="grid gap-2">
                           <div className="flex items-center space-x-2">
                             <Checkbox
                               id={`frame-${side}`}
-                              checked={selectedPanel.framingProfiles[side as FramingProfileSide].enabled}
+                              checked={selectedPanel.framingProfiles[side].enabled}
                               onCheckedChange={(checked) =>
                                 updatePanel(selectedPanel.id, {
                                   framingProfiles: { 
                                     ...selectedPanel.framingProfiles, 
-                                    [side]: { ...selectedPanel.framingProfiles[side as FramingProfileSide], enabled: !!checked }
+                                    [side]: { ...selectedPanel.framingProfiles[side], enabled: !!checked }
                                   },
                                 })
                               }
@@ -449,24 +449,59 @@ export default function PartitionCalcApp() {
                               {side.charAt(0).toUpperCase() + side.slice(1)}
                             </label>
                           </div>
-                          {selectedPanel.framingProfiles[side as FramingProfileSide].enabled && (
-                            <div className="grid grid-cols-2 items-center gap-2 pl-6">
-                              <Label htmlFor={`frame-length-${side}`} className="text-xs">Length (mm)</Label>
-                              <Input
-                                id={`frame-length-${side}`}
-                                type="number"
-                                value={selectedPanel.framingProfiles[side as FramingProfileSide].length}
-                                onChange={(e) =>
-                                  updatePanel(selectedPanel.id, {
-                                    framingProfiles: {
-                                      ...selectedPanel.framingProfiles,
-                                      [side]: { ...selectedPanel.framingProfiles[side as FramingProfileSide], length: parseFloat(e.target.value) || 0 },
-                                    },
-                                  })
-                                }
-                                step="10"
-                                className="h-8"
-                              />
+                          {selectedPanel.framingProfiles[side].enabled && (
+                            <div className="grid grid-cols-1 gap-2 pl-6">
+                              <div className="grid grid-cols-2 items-center gap-2">
+                                <Label htmlFor={`frame-length-${side}`} className="text-xs">Length (mm)</Label>
+                                <Input
+                                  id={`frame-length-${side}`}
+                                  type="number"
+                                  value={selectedPanel.framingProfiles[side].length}
+                                  onChange={(e) =>
+                                    updatePanel(selectedPanel.id, {
+                                      framingProfiles: {
+                                        ...selectedPanel.framingProfiles,
+                                        [side]: { ...selectedPanel.framingProfiles[side], length: parseFloat(e.target.value) || 0 },
+                                      },
+                                    })
+                                  }
+                                  step="10"
+                                  className="h-8"
+                                />
+                              </div>
+                              <div className="grid grid-cols-2 items-center gap-2">
+                                  <Label htmlFor={`frame-ext-${side}`} className="text-xs">Extension</Label>
+                                  <Select
+                                      value={selectedPanel.framingProfiles[side].extensionDirection}
+                                      onValueChange={(val) =>
+                                          updatePanel(selectedPanel.id, {
+                                              framingProfiles: {
+                                                  ...selectedPanel.framingProfiles,
+                                                  [side]: { ...selectedPanel.framingProfiles[side], extensionDirection: val as any },
+                                              },
+                                          })
+                                      }
+                                  >
+                                      <SelectTrigger id={`frame-ext-${side}`} className="h-8">
+                                          <SelectValue placeholder="Select direction" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                          {side === 'top' || side === 'bottom' ? (
+                                              <>
+                                                  <SelectItem value="left">Left</SelectItem>
+                                                  <SelectItem value="right">Right</SelectItem>
+                                                  <SelectItem value="symmetric">Symmetric</SelectItem>
+                                              </>
+                                          ) : (
+                                              <>
+                                                  <SelectItem value="up">Up</SelectItem>
+                                                  <SelectItem value="down">Down</SelectItem>
+                                                  <SelectItem value="symmetric">Symmetric</SelectItem>
+                                              </>
+                                          )}
+                                      </SelectContent>
+                                  </Select>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -549,4 +584,3 @@ export default function PartitionCalcApp() {
     </SidebarProvider>
   );
 }
-
