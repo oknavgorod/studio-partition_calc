@@ -38,6 +38,7 @@ import {
   LayoutTemplate,
   Move3d,
   PanelRight,
+  RotateCw,
   Trash2,
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
@@ -339,6 +340,24 @@ export default function PartitionCalcApp() {
                       />
                     </div>
                   </div>
+                   <div className="grid gap-2">
+                      <Label htmlFor="rotation">Rotation (°)</Label>
+                      <div className="flex items-center gap-2">
+                         <RotateCw className="size-4 text-muted-foreground" />
+                         <Input
+                          id="rotation"
+                          type="number"
+                          value={Math.round(selectedPanel.rotation.y * (180 / Math.PI))}
+                          onChange={(e) => {
+                            const newRotationY = parseFloat(e.target.value) || 0;
+                            updatePanel(selectedPanel.id, {
+                              rotation: { ...selectedPanel.rotation, y: newRotationY * (Math.PI / 180) },
+                            });
+                          }}
+                          step="1"
+                        />
+                      </div>
+                    </div>
                   {selectedPanel.type === 'side' && selectedPanel.attachmentPosition && (
                     <div className="grid gap-2">
                       <Label htmlFor="position">Attachment</Label>

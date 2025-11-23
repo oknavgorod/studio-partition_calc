@@ -1,6 +1,6 @@
 
 'use client';
-import { useRef, useEffect, useImperativeHandle, forwardRef } from 'react';
+import { useRef, useEffect, useImperativeHandle, forwardRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Panel, FramingProfileSide } from './types';
@@ -38,6 +38,8 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const lastCameraPosition = useRef<THREE.Vector3>(new THREE.Vector3(5000, 4000, 8000));
+  const lastTargetPosition = useRef<THREE.Vector3>(new THREE.Vector3(0, 1000, 0));
 
   useImperativeHandle(ref, () => ({
     exportToPng: () => {
@@ -47,7 +49,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
       }
     },
   }));
-
+  
   useEffect(() => {
     if (!mountRef.current) return;
 
@@ -65,8 +67,8 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
       0.1,
       100000
     );
-    camera.position.set(5000, 4000, 8000);
-    camera.lookAt(0, 1000, 0);
+    camera.position.copy(lastCameraPosition.current);
+    camera.lookAt(lastTargetPosition.current);
     cameraRef.current = camera;
 
     // Renderer
@@ -81,9 +83,20 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
-    controls.target.set(0, 1000, 0);
+    controls.target.copy(lastTargetPosition.current);
     controls.update();
     controlsRef.current = controls;
+
+    const saveCameraState = () => {
+        if (cameraRef.current) {
+            lastCameraPosition.current.copy(cameraRef.current.position);
+        }
+        if (controlsRef.current) {
+            lastTargetPosition.current.copy(controlsRef.current.target);
+        }
+    }
+    controls.addEventListener('end', saveCameraState);
+
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
@@ -161,6 +174,10 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 
     return () => {
       window.removeEventListener('resize', handleResize);
+       if (controlsRef.current) {
+          controlsRef.current.removeEventListener('end', saveCameraState);
+          controlsRef.current.dispose();
+      }
       if (rendererRef.current) {
         rendererRef.current.domElement.removeEventListener('click', onClick);
       }
@@ -169,9 +186,6 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
       }
       if(rendererRef.current) {
         rendererRef.current.dispose();
-      }
-      if (controlsRef.current) {
-        controlsRef.current.dispose();
       }
     };
   }, [onPanelSelect]);
@@ -379,3 +393,5 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
+
+    
