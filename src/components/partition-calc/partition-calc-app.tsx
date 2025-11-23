@@ -31,7 +31,7 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
 import type { SceneViewerHandle } from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -77,14 +77,20 @@ export default function PartitionCalcApp() {
     return currentPanels.map(p => facadeMap.get(p.id) || p);
   }, []);
 
-  const calculateSidePanelPosition = useCallback((facade: Panel, position: SidePanelPosition, sidePanelWidth: number) => {
+  const calculateSidePanelPosition = useCallback((facade: Panel, sidePanel: Panel) => {
     let x = facade.position.x;
+    const position = sidePanel.attachmentPosition!;
+    const sidePanelWidth = sidePanel.width;
+    const installation = sidePanel.installation!;
+
     if (position === 'left') {
         x -= facade.width / 2;
     } else if (position === 'right') {
         x += facade.width / 2;
     }
-    const z = facade.position.z + sidePanelWidth / 2 + PANEL_THICKNESS / 2;
+
+    const zSign = installation === 'outside' ? 1 : -1;
+    const z = facade.position.z + (zSign * (sidePanelWidth / 2 + PANEL_THICKNESS / 2));
     return { x, z };
   }, []);
 
@@ -95,7 +101,7 @@ export default function PartitionCalcApp() {
           if (panel.type === 'side' && panel.attachedTo) {
               const facade = repositioned.find(f => f.id === panel.attachedTo);
               if (facade) {
-                  const { x, z } = calculateSidePanelPosition(facade, panel.attachmentPosition!, panel.width);
+                  const { x, z } = calculateSidePanelPosition(facade, panel);
                   return { ...panel, position: { ...panel.position, x, z } };
               }
           }
@@ -142,9 +148,10 @@ export default function PartitionCalcApp() {
         if (type === 'side' && selectedPanel && (selectedPanel.type === 'facade' || selectedPanel.type === 'leaf')) {
             newPanel.attachedTo = selectedPanel.id;
             newPanel.attachmentPosition = 'right';
+            newPanel.installation = 'outside';
             newPanel.width = 1000;
             newPanel.height = selectedPanel.height;
-            const { x, z } = calculateSidePanelPosition(selectedPanel, 'right', newPanel.width);
+            const { x, z } = calculateSidePanelPosition(selectedPanel, newPanel as Panel);
             newPanel.position = { x, y: newPanel.height! / 2, z };
             newPanel.rotation = { x: 0, y: Math.PI / 2, z: 0 };
         } else if (type === 'side') {
@@ -179,6 +186,10 @@ export default function PartitionCalcApp() {
                 }
 
                 if (updates.attachmentPosition !== undefined) {
+                  needsReposition = true;
+                }
+                
+                if (updates.installation !== undefined) {
                   needsReposition = true;
                 }
 
@@ -378,6 +389,7 @@ export default function PartitionCalcApp() {
                       </div>
                     </div>
                   {selectedPanel.type === 'side' && selectedPanel.attachmentPosition && (
+                    <>
                     <div className="grid gap-2">
                       <Label htmlFor="position">Attachment</Label>
                       <Select
@@ -394,6 +406,24 @@ export default function PartitionCalcApp() {
                         </SelectContent>
                       </Select>
                     </div>
+                    <div className="grid gap-2">
+                      <Label>Installation</Label>
+                      <RadioGroup
+                        value={selectedPanel.installation}
+                        onValueChange={(value: SidePanelInstallation) => updatePanel(selectedPanel.id, { installation: value })}
+                        className="flex space-x-4"
+                      >
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="outside" id="outside" />
+                          <Label htmlFor="outside">Outside</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="inside" id="inside" />
+                          <Label htmlFor="inside">Inside</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+                    </>
                   )}
 
                   <Separator />
@@ -519,3 +549,5 @@ export default function PartitionCalcApp() {
     </SidebarProvider>
   );
 }
+
+    

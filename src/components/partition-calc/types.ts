@@ -4,6 +4,8 @@ export type SidePanelPosition = 'center' | 'left' | 'right';
 export type FramingProfileSide = 'top' | 'bottom' | 'left' | 'right';
 export type OpeningDirection = 'left' | 'right';
 export type RotationPivot = 'left' | 'center' | 'right';
+export type SidePanelInstallation = 'inside' | 'outside';
+
 
 export interface FramingProfile {
   enabled: boolean;
@@ -22,6 +24,7 @@ export interface Panel {
   // for side panels
   attachedTo?: string; // facade panel id
   attachmentPosition?: SidePanelPosition;
+  installation?: SidePanelInstallation;
   // properties
   framingProfiles: {
     top: FramingProfile;
@@ -33,3 +36,5 @@ export interface Panel {
   lock?: boolean;
   openingDirection?: OpeningDirection;
 }
+
+    
