@@ -244,6 +244,16 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
                 mainMesh.geometry.dispose();
                 mainMesh.geometry = new THREE.BoxGeometry(panel.width, panel.height, PANEL_THICKNESS);
             }
+            
+            // Handle rotation pivot by shifting the mesh within the group
+            let pivotOffset = 0;
+            if (panel.rotationPivot === 'left') {
+                pivotOffset = panel.width / 2;
+            } else if (panel.rotationPivot === 'right') {
+                pivotOffset = -panel.width / 2;
+            }
+            mainMesh.position.set(pivotOffset, 0, 0);
+
         }
         
         // --- Framing Profiles ---
@@ -251,7 +261,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         if (!framesGroup) {
             framesGroup = new THREE.Group();
             framesGroup.name = 'framesGroup';
-            panelGroup.add(framesGroup);
+            mainMesh.add(framesGroup); // Add to mainMesh to pivot with it
         }
 
         const profileThickness = 25; // 25mm
@@ -299,7 +309,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         }
         hardwareGroup = new THREE.Group();
         hardwareGroup.name = 'hardwareGroup';
-        panelGroup.add(hardwareGroup);
+        mainMesh.add(hardwareGroup); // Add to mainMesh to pivot with it
         
         if (panel.type === 'leaf') {
             const hingeSide = panel.openingDirection === 'left' ? -1 : 1;
@@ -342,7 +352,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         }
         dimensionsGroup = new THREE.Group();
         dimensionsGroup.name = 'dimensionsGroup';
-        panelGroup.add(dimensionsGroup);
+        mainMesh.add(dimensionsGroup); // Add to mainMesh to pivot with it
 
         if (helvetikerFont) {
             const lineOffset = 100;
@@ -393,5 +403,3 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
-
-    

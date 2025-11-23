@@ -3,6 +3,7 @@ export type PanelType = 'facade' | 'leaf' | 'side';
 export type SidePanelPosition = 'center' | 'left' | 'right';
 export type FramingProfileSide = 'top' | 'bottom' | 'left' | 'right';
 export type OpeningDirection = 'left' | 'right';
+export type RotationPivot = 'left' | 'center' | 'right';
 
 export interface FramingProfile {
   enabled: boolean;
@@ -17,6 +18,7 @@ export interface Panel {
   creationTime: number;
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
+  rotationPivot: RotationPivot;
   // for side panels
   attachedTo?: string; // facade panel id
   attachmentPosition?: SidePanelPosition;
@@ -31,5 +33,3 @@ export interface Panel {
   lock?: boolean;
   openingDirection?: OpeningDirection;
 }
-
-    

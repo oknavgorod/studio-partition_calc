@@ -31,7 +31,7 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
 import type { SceneViewerHandle } from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -125,6 +125,7 @@ export default function PartitionCalcApp() {
             },
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
+            rotationPivot: 'center',
         };
 
         if (type === 'leaf') {
@@ -340,22 +341,40 @@ export default function PartitionCalcApp() {
                       />
                     </div>
                   </div>
-                   <div className="grid gap-2">
-                      <Label htmlFor="rotation">Rotation (°)</Label>
-                      <div className="flex items-center gap-2">
-                         <RotateCw className="size-4 text-muted-foreground" />
-                         <Input
-                          id="rotation"
-                          type="number"
-                          value={Math.round(selectedPanel.rotation.y * (180 / Math.PI))}
-                          onChange={(e) => {
-                            const newRotationY = parseFloat(e.target.value) || 0;
-                            updatePanel(selectedPanel.id, {
-                              rotation: { ...selectedPanel.rotation, y: newRotationY * (Math.PI / 180) },
-                            });
-                          }}
-                          step="1"
-                        />
+                   <div className="grid grid-cols-2 gap-4">
+                      <div className="grid gap-2">
+                        <Label htmlFor="rotation">Rotation (°)</Label>
+                        <div className="flex items-center gap-2">
+                           <RotateCw className="size-4 text-muted-foreground" />
+                           <Input
+                            id="rotation"
+                            type="number"
+                            value={Math.round(selectedPanel.rotation.y * (180 / Math.PI))}
+                            onChange={(e) => {
+                              const newRotationY = parseFloat(e.target.value) || 0;
+                              updatePanel(selectedPanel.id, {
+                                rotation: { ...selectedPanel.rotation, y: newRotationY * (Math.PI / 180) },
+                              });
+                            }}
+                            step="1"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="rotation-pivot">Pivot Point</Label>
+                         <Select
+                          value={selectedPanel.rotationPivot}
+                          onValueChange={(val: RotationPivot) => updatePanel(selectedPanel.id, { rotationPivot: val })}
+                        >
+                          <SelectTrigger id="rotation-pivot">
+                            <SelectValue placeholder="Select pivot" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="left">Left</SelectItem>
+                            <SelectItem value="center">Center</SelectItem>
+                            <SelectItem value="right">Right</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                   {selectedPanel.type === 'side' && selectedPanel.attachmentPosition && (
@@ -500,5 +519,3 @@ export default function PartitionCalcApp() {
     </SidebarProvider>
   );
 }
-
-    
