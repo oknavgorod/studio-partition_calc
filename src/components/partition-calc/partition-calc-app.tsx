@@ -116,46 +116,35 @@ export default function PartitionCalcApp() {
 
         const children = panelsToUpdate.filter(p => p.attachedTo === parentId)
             .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
-
-        const sideChildren = children.filter(c => c.type === 'side');
-        const nonSideChildren = children.filter(c => c.type !== 'side');
-
-        // Handle side children first
-        sideChildren.forEach(child => {
-            const childToUpdate = panelMap.get(child.id)!;
-            const { x, z } = calculateSidePanelPosition(parentPanel, childToUpdate);
-            childToUpdate.position.x = x;
-            childToUpdate.position.z = z;
-        });
-
-        // Handle linear children (facades, leaves)
-        let linearOffset = 0;
-        if (parentPanel.type === 'side') {
-             linearOffset = parentPanel.width / 2 + PANEL_GAP;
+        
+        let cumulativeWidth = 0;
+        if(parentPanel.type !== 'side') {
+           cumulativeWidth = parentPanel.width / 2;
         } else {
-             // Start from the right edge of the parent
-            linearOffset = parentPanel.width / 2 + PANEL_GAP;
+           cumulativeWidth = parentPanel.width / 2;
         }
-       
-        nonSideChildren.forEach((child, index) => {
+
+        children.forEach((child) => {
             const childToUpdate = panelMap.get(child.id)!;
-             // We need to find the actual siblings that came before this one in the sequence
-            const precedingSiblings = nonSideChildren.slice(0, index);
-            const totalWidthOfPrecedingSiblings = precedingSiblings.reduce((sum, p) => sum + p.width + PANEL_GAP, 0);
+            
+            if (child.type === 'side') {
+                const { x, z } = calculateSidePanelPosition(parentPanel, childToUpdate);
+                childToUpdate.position.x = x;
+                childToUpdate.position.z = z;
+            } else {
+                const offset = cumulativeWidth + PANEL_GAP + childToUpdate.width / 2;
+                const anchorX = parentPanel.position.x;
+                const anchorZ = parentPanel.position.z;
+                const parentRotY = parentPanel.rotation.y;
+                
+                const newX = anchorX + Math.cos(parentRotY) * offset;
+                const newZ = anchorZ + Math.sin(parentRotY) * offset;
 
-            // The offset is from the parent's anchor point
-            const offset = linearOffset + totalWidthOfPrecedingSiblings + childToUpdate.width / 2;
-
-            const anchorX = parentPanel.position.x;
-            const anchorZ = parentPanel.position.z;
-            const parentRotY = parentPanel.rotation.y;
-
-            // Rotate the offset relative to the parent's rotation
-            const newX = anchorX + Math.cos(parentRotY) * offset;
-            const newZ = anchorZ + Math.sin(parentRotY) * offset;
-
-            childToUpdate.position.x = newX;
-            childToUpdate.position.z = newZ;
+                childToUpdate.position.x = newX;
+                childToUpdate.position.z = newZ;
+                
+                cumulativeWidth += childToUpdate.width + PANEL_GAP;
+            }
         });
 
         // Recursively update grandchildren
@@ -189,6 +178,7 @@ export default function PartitionCalcApp() {
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
             rotationPivot: 'center',
+            legs: 0,
         };
 
         newPanel.height = selectedPanel ? selectedPanel.height : 2100;
@@ -414,6 +404,9 @@ export default function PartitionCalcApp() {
                 hardwareData.push([panel.id, 'Handle', 1]);
                 hardwareData.push([panel.id, 'Latch', 1]);
             }
+        }
+        if (panel.legs && panel.legs > 0) {
+          hardwareData.push([panel.id, 'Legs', panel.legs]);
         }
     });
     const hardwareWorksheet = XLSX.utils.aoa_to_sheet(hardwareData);
@@ -685,12 +678,27 @@ export default function PartitionCalcApp() {
                       ))}
                     </div>
                   </div>
+                  
+                  <Separator/>
 
-                  {selectedPanel.type === 'leaf' && (
-                    <>
-                      <Separator />
-                      <div className="grid gap-4">
-                        <Label>Hardware</Label>
+                  <div className="grid gap-4">
+                    <Label>Hardware</Label>
+                     {selectedPanel.type !== 'leaf' && (
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="grid gap-2">
+                                <Label htmlFor="legs">Legs</Label>
+                                <Input
+                                    id="legs"
+                                    type="number"
+                                    value={selectedPanel.legs || 0}
+                                    onChange={(e) => updatePanel(selectedPanel.id, { legs: parseInt(e.target.value) || 0 })}
+                                    min="0"
+                                />
+                            </div>
+                        </div>
+                    )}
+                    {selectedPanel.type === 'leaf' && (
+                      <>
                         <div className="grid grid-cols-2 gap-4">
                           <div className="grid gap-2">
                             <Label htmlFor="hinges">Hinges</Label>
@@ -718,29 +726,28 @@ export default function PartitionCalcApp() {
                              </div>
                           </div>
                         </div>
+                        <div className="grid gap-2">
+                          <Label>Opening</Label>
+                          <RadioGroup 
+                            defaultValue="right"
+                            value={selectedPanel.openingDirection}
+                            onValueChange={(value: OpeningDirection) => updatePanel(selectedPanel.id, { openingDirection: value })}
+                            className="flex space-x-4"
+                          >
+                            <div className="flex items-center space-x-2">
+                              <RadioGroupItem value="left" id="left" />
+                              <Label htmlFor="left">Left</Label>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <RadioGroupItem value="right" id="right" />
+                              <Label htmlFor="right">Right</Label>
+                            </div>
+                          </RadioGroup>
+                        </div>
+                      </>
+                    )}
+                  </div>
 
-                      </div>
-                      <Separator />
-                      <div className="grid gap-2">
-                        <Label>Opening</Label>
-                        <RadioGroup 
-                          defaultValue="right"
-                          value={selectedPanel.openingDirection}
-                          onValueChange={(value: OpeningDirection) => updatePanel(selectedPanel.id, { openingDirection: value })}
-                          className="flex space-x-4"
-                        >
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="left" id="left" />
-                            <Label htmlFor="left">Left</Label>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="right" id="right" />
-                            <Label htmlFor="right">Right</Label>
-                          </div>
-                        </RadioGroup>
-                      </div>
-                    </>
-                  )}
                 </CardContent>
               </Card>
             </SidebarGroup>
