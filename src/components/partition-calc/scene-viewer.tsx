@@ -232,25 +232,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             panelGroup.add(mainMesh);
         }
 
-        if (panel.type === 'side' && panel.attachedTo) {
-             const facade = panels.find(p => p.id === panel.attachedTo);
-             if (facade) {
-                const zSign = panel.installation === 'outside' ? 1 : -1;
-                const sidePanelOffset = panel.width / 2 + PANEL_THICKNESS / 2;
-
-                let x = facade.position.x;
-                if (panel.attachmentPosition === 'left') {
-                    x -= facade.width / 2;
-                } else if (panel.attachmentPosition === 'right') {
-                    x += facade.width / 2;
-                }
-                
-                panelGroup.position.set(x, panel.position.y, facade.position.z + (zSign * sidePanelOffset));
-             }
-        } else {
-             panelGroup.position.set(panel.position.x, panel.position.y, panel.position.z);
-        }
-       
+        panelGroup.position.set(panel.position.x, panel.position.y, panel.position.z);
         panelGroup.rotation.set(panel.rotation.x, panel.rotation.y, panel.rotation.z);
 
         const mainMesh = panelGroup.getObjectByName("mainMesh") as THREE.Mesh;
@@ -387,13 +369,14 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         if (dimensionsGroup) {
           while(dimensionsGroup.children.length > 0){ 
               const child = dimensionsGroup.children[0];
-              if (child instanceof THREE.Mesh) { // Line2 and Text are Meshes
+              if (child instanceof THREE.Mesh || child instanceof Line2) {
                 if (child.geometry) child.geometry.dispose();
-                if (child.material) {
-                  if (Array.isArray(child.material)) {
-                    child.material.forEach(m => m.dispose());
+                const material = (child as THREE.Mesh).material;
+                if (material) {
+                  if (Array.isArray(material)) {
+                    material.forEach(m => m.dispose());
                   } else {
-                    child.material.dispose();
+                    material.dispose();
                   }
                 }
               }
@@ -405,7 +388,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             mainMesh.add(dimensionsGroup); // Add to mainMesh to pivot with it
         }
 
-        if (helvetikerFont) {
+        if (helvetikerFont && isSelected) {
             const lineOffset = 100;
             const textOffset = 150;
             const textSize = 50;
@@ -454,3 +437,5 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
+
+    

@@ -59,7 +59,7 @@ export default function PartitionCalcApp() {
   const calculateFacadePositions = useCallback((currentPanels: Panel[]): Panel[] => {
     let xOffset = 0;
     const facadePanels = currentPanels
-      .filter((p) => p.type === 'facade' || p.type === 'leaf')
+      .filter((p) => !p.attachedTo && (p.type === 'facade' || p.type === 'leaf'))
       .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0)); // Sort by creation time to maintain order
     
     const updatedFacadePanels = facadePanels.map((panel) => {
@@ -71,41 +71,108 @@ export default function PartitionCalcApp() {
         xOffset += panel.width + PANEL_GAP;
         return updatedPanel;
     });
-
+  
     const facadeMap = new Map(updatedFacadePanels.map(p => [p.id, p]));
+  
+    // Create a map of all panels for easy lookup
+    const allPanelsMap = new Map(currentPanels.map(p => [p.id, p]));
 
-    return currentPanels.map(p => facadeMap.get(p.id) || p);
+    // First update the main facade line
+    let repositioned = currentPanels.map(p => facadeMap.get(p.id) || p);
+    
+    // Now recursively update attached panels
+    const updateAttachedPanels = (parentId: string) => {
+      const parentPanel = repositioned.find(p => p.id === parentId);
+      if (!parentPanel) return;
+
+      const children = repositioned.filter(p => p.attachedTo === parentId);
+      
+      let currentOffset = (parentPanel.type === 'side' ? parentPanel.width / 2 : parentPanel.width / 2);
+
+      children.forEach(child => {
+        if(child.type === 'side'){
+          const { x, z } = calculateSidePanelPosition(parentPanel, child);
+          const childIndex = repositioned.findIndex(p => p.id === child.id);
+          if (childIndex !== -1) {
+            repositioned[childIndex] = { ...child, position: { ...child.position, x, z } };
+            updateAttachedPanels(child.id);
+          }
+        } else if(child.type === 'facade' || child.type === 'leaf'){
+           const childIndex = repositioned.findIndex(p => p.id === child.id);
+           if(childIndex !== -1){
+              const {x, y, z} = parentPanel.position;
+              const {y: rotY} = parentPanel.rotation;
+
+              const offsetX = currentOffset + child.width / 2;
+
+              // Position relative to parent
+              const newX = x + Math.cos(rotY) * offsetX;
+              const newZ = z + Math.sin(rotY) * offsetX;
+
+              repositioned[childIndex] = { ...child, position: { ...child.position, x: newX, z: newZ }};
+              currentOffset += child.width + PANEL_GAP;
+              updateAttachedPanels(child.id);
+           }
+        }
+      });
+    };
+    
+    // Start the recursive update from root panels
+    repositioned.forEach(p => {
+        if (!p.attachedTo) {
+            updateAttachedPanels(p.id);
+        }
+    });
+
+    return repositioned;
   }, []);
 
   const calculateSidePanelPosition = useCallback((facade: Panel, sidePanel: Panel) => {
     let x = facade.position.x;
+    let z = facade.position.z;
+    const { y: parentRotY } = facade.rotation;
+
     const position = sidePanel.attachmentPosition!;
     const sidePanelWidth = sidePanel.width;
     const installation = sidePanel.installation!;
 
+    let parentEdgeOffset = 0;
     if (position === 'left') {
-        x -= facade.width / 2;
+        parentEdgeOffset = -facade.width / 2;
     } else if (position === 'right') {
-        x += facade.width / 2;
+        parentEdgeOffset = facade.width / 2;
     }
 
     const zSign = installation === 'outside' ? 1 : -1;
-    const z = facade.position.z + (zSign * (sidePanelWidth / 2 + PANEL_THICKNESS / 2));
+    const sidePanelCenterOffset = zSign * (sidePanelWidth / 2 + PANEL_THICKNESS / 2);
+
+    // Rotate offsets by parent rotation
+    const rotatedEdgeX = Math.cos(parentRotY) * parentEdgeOffset;
+    const rotatedEdgeZ = Math.sin(parentRotY) * parentEdgeOffset;
+
+    const rotatedSidePanelOffsetX = Math.cos(parentRotY + Math.PI / 2) * sidePanelCenterOffset;
+    const rotatedSidePanelOffsetZ = Math.sin(parentRotY + Math.PI / 2) * sidePanelCenterOffset;
+    
+    x += rotatedEdgeX + rotatedSidePanelOffsetX;
+    z += rotatedEdgeZ + rotatedSidePanelOffsetZ;
+
     return { x, z };
   }, []);
 
   const repositionPanels = useCallback((panelsToUpdate: Panel[]): Panel[] => {
       let repositioned = calculateFacadePositions(panelsToUpdate);
-
-      repositioned = repositioned.map(panel => {
+      
+      const panelMap = new Map(repositioned.map(p => [p.id, p]));
+      
+      repositioned.forEach((panel, index) => {
           if (panel.type === 'side' && panel.attachedTo) {
-              const facade = repositioned.find(f => f.id === panel.attachedTo);
+              const facade = panelMap.get(panel.attachedTo);
               if (facade) {
                   const { x, z } = calculateSidePanelPosition(facade, panel);
-                  return { ...panel, position: { ...panel.position, x, z } };
+                  repositioned[index] = { ...panel, position: { ...panel.position, x, z } };
+                  panelMap.set(panel.id, repositioned[index]); // Update map for children
               }
           }
-          return panel;
       });
 
       return repositioned;
@@ -134,29 +201,48 @@ export default function PartitionCalcApp() {
             rotationPivot: 'center',
         };
 
+        newPanel.height = selectedPanel ? selectedPanel.height : 2100;
+        newPanel.position!.y = newPanel.height / 2;
+
         if (type === 'leaf') {
             newPanel.hinges = true;
             newPanel.lock = true;
             newPanel.openingDirection = 'right';
         }
 
-        if (type === 'facade' || type === 'leaf') {
-             // Position will be set by repositionPanels
-             newPanel.position = { x: 0, y: newPanel.height! / 2, z: 0 };
-        }
-
-        if (type === 'side' && selectedPanel && (selectedPanel.type === 'facade' || selectedPanel.type === 'leaf')) {
+        if (selectedPanel) {
             newPanel.attachedTo = selectedPanel.id;
-            newPanel.attachmentPosition = 'right';
-            newPanel.installation = 'outside';
-            newPanel.width = 1000;
-            newPanel.height = selectedPanel.height;
-            const { x, z } = calculateSidePanelPosition(selectedPanel, newPanel as Panel);
-            newPanel.position = { x, y: newPanel.height! / 2, z };
-            newPanel.rotation = { x: 0, y: Math.PI / 2, z: 0 };
-        } else if (type === 'side') {
-            alert('Please select a facade or leaf panel to attach the side panel to.');
-            return prevPanels;
+            newPanel.height = selectedPanel.height; // Inherit height
+            newPanel.position!.y = selectedPanel.position.y;
+            
+            if (type === 'side') {
+                newPanel.attachmentPosition = 'right';
+                newPanel.installation = 'outside';
+                newPanel.width = 1000;
+                newPanel.rotation = { ...selectedPanel.rotation, y: selectedPanel.rotation.y + Math.PI / 2 };
+                const { x, z } = calculateSidePanelPosition(selectedPanel, newPanel as Panel);
+                newPanel.position = { x, y: newPanel.height! / 2, z };
+            } else if (type === 'facade' || type === 'leaf') {
+                if (selectedPanel.type === 'side') {
+                    // Attaching facade/leaf to a side panel (turning a corner)
+                    newPanel.rotation = { ...selectedPanel.rotation };
+                    const parentRotY = selectedPanel.rotation.y;
+                    const offset = selectedPanel.width / 2 + newPanel.width! / 2 + PANEL_GAP;
+                    newPanel.position!.x = selectedPanel.position.x + Math.cos(parentRotY) * offset;
+                    newPanel.position!.z = selectedPanel.position.z + Math.sin(parentRotY) * offset;
+                } else {
+                    // Attaching facade/leaf to another facade/leaf (extending the line)
+                    newPanel.rotation = { ...selectedPanel.rotation };
+                    // Position will be handled by repositioning logic
+                }
+            }
+        } else {
+            // No panel selected, adding a root panel
+            if (type === 'side') {
+                alert('Please select a panel to attach the side panel to.');
+                return prevPanels;
+            }
+             newPanel.position = { x: 0, y: newPanel.height! / 2, z: 0 };
         }
 
         const finalPanel = newPanel as Panel;
@@ -181,16 +267,27 @@ export default function PartitionCalcApp() {
                 panelUpdated = true;
                 const updatedPanel = { ...p, ...updates };
 
-                if (updates.width !== undefined && (p.type === 'facade' || p.type === 'leaf' || p.type === 'side')) {
-                  needsReposition = true;
-                }
-
-                if (updates.attachmentPosition !== undefined) {
-                  needsReposition = true;
+                if (updates.width !== undefined || updates.attachmentPosition !== undefined || updates.installation !== undefined) {
+                    needsReposition = true;
                 }
                 
-                if (updates.installation !== undefined) {
-                  needsReposition = true;
+                if (updates.height !== undefined && (p.type === 'facade' || p.type === 'leaf' || p.type === 'side' && !p.attachedTo)) {
+                    // Propagate height change to all attached children recursively
+                    const propagateHeight = (panelId: string, newHeight: number) => {
+                      const children = prev.filter(child => child.attachedTo === panelId);
+                      children.forEach(child => {
+                        const childIndex = prev.findIndex(item => item.id === child.id);
+                        if (childIndex > -1) {
+                          prev[childIndex] = {
+                            ...prev[childIndex], 
+                            height: newHeight,
+                            position: {...prev[childIndex].position, y: newHeight / 2}
+                          };
+                          propagateHeight(child.id, newHeight);
+                        }
+                      });
+                    };
+                    propagateHeight(id, updatedPanel.height);
                 }
 
                 if (updates.width && !updates.framingProfiles) {
@@ -200,15 +297,6 @@ export default function PartitionCalcApp() {
                 if (updates.height && !updates.framingProfiles) {
                     updatedPanel.framingProfiles.left.length = updates.height;
                     updatedPanel.framingProfiles.right.length = updates.height;
-                    
-                    // Update heights of attached side panels
-                    const attachedSidePanels = prev.filter(sp => sp.type === 'side' && sp.attachedTo === id);
-                    attachedSidePanels.forEach(sp => {
-                      const sidePanelIndex = prev.findIndex(item => item.id === sp.id);
-                      if (sidePanelIndex > -1) {
-                         prev[sidePanelIndex] = {...prev[sidePanelIndex], height: updatedPanel.height};
-                      }
-                    });
                 }
                 return updatedPanel;
             }
@@ -218,7 +306,6 @@ export default function PartitionCalcApp() {
         if (panelUpdated && needsReposition) {
             return repositionPanels(updatedPanels);
         } else if (panelUpdated) {
-          // For changes that don't affect layout (like framing profiles), just update state
           return updatedPanels;
         }
 
@@ -228,17 +315,19 @@ export default function PartitionCalcApp() {
 
   const deletePanel = (id: string) => {
       setPanels((prev) => {
-        // Also delete side panels attached to the deleted facade/leaf
-        const panelsToDelete = new Set<string>([id]);
-        const panelToDelete = prev.find(p => p.id === id);
-        if (panelToDelete && (panelToDelete.type === 'facade' || panelToDelete.type === 'leaf')) {
+        const panelsToDelete = new Set<string>();
+        const queue = [id];
+
+        while(queue.length > 0) {
+          const currentId = queue.shift()!;
+          panelsToDelete.add(currentId);
           prev.forEach(p => {
-            if (p.type === 'side' && p.attachedTo === id) {
-              panelsToDelete.add(p.id);
+            if (p.attachedTo === currentId) {
+              queue.push(p.id);
             }
           });
         }
-
+        
         const remainingPanels = prev.filter((p) => !panelsToDelete.has(p.id));
 
         if (selectedPanelId && panelsToDelete.has(selectedPanelId)) {
@@ -261,12 +350,12 @@ export default function PartitionCalcApp() {
     }
   };
 
-  // When selected panel is a side panel, find its parent facade/leaf to update its height.
   useEffect(() => {
-    if (selectedPanel && selectedPanel.type === 'side' && selectedPanel.attachedTo) {
-      const parentFacade = panels.find(p => p.id === selectedPanel.attachedTo);
-      if (parentFacade && selectedPanel.height !== parentFacade.height) {
-        updatePanel(selectedPanel.id, { height: parentFacade.height });
+    if (selectedPanel && selectedPanel.attachedTo) {
+      const parentPanel = panels.find(p => p.id === selectedPanel.attachedTo);
+      if (parentPanel && selectedPanel.height !== parentPanel.height) {
+        // Parent height drives child height
+        updatePanel(selectedPanel.id, { height: parentPanel.height, position: {...selectedPanel.position, y: parentPanel.height / 2}});
       }
     }
   }, [panels, selectedPanel, updatePanel]);
@@ -299,7 +388,7 @@ export default function PartitionCalcApp() {
                 <Button
                   onClick={() => addPanel('side')}
                   variant="outline"
-                  disabled={!selectedPanel || (selectedPanel.type !== 'facade' && selectedPanel.type !== 'leaf')}
+                  disabled={!selectedPanel}
                 >
                   <PanelRight className="mr-2" /> Add Side Panel
                 </Button>
@@ -348,7 +437,7 @@ export default function PartitionCalcApp() {
                         value={selectedPanel.height}
                         onChange={(e) => updatePanel(selectedPanel.id, { height: parseFloat(e.target.value) || 0 })}
                         step="10"
-                        disabled={selectedPanel.type === 'side'}
+                        disabled={!!selectedPanel.attachedTo}
                       />
                     </div>
                   </div>
@@ -368,6 +457,7 @@ export default function PartitionCalcApp() {
                               });
                             }}
                             step="1"
+                            disabled={selectedPanel.type === 'side' || !!selectedPanel.attachedTo}
                           />
                         </div>
                       </div>
@@ -584,3 +674,5 @@ export default function PartitionCalcApp() {
     </SidebarProvider>
   );
 }
+
+    
