@@ -215,7 +215,12 @@ export default function PartitionCalcApp() {
 
         const children = allPanels.filter(p => p.attachedTo === parentId).sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
         
+        // This is the starting offset from the parent's center
         let linearOffset = -parentPanel.width / 2;
+        if(parentPanel.type === 'side'){
+           linearOffset = parentPanel.width / 2;
+        }
+
 
         children.forEach((child, index) => {
           let newPos: {x: number, y: number, z: number};
@@ -227,29 +232,29 @@ export default function PartitionCalcApp() {
             // Facade or leaf attached to another panel
             const parentRotY = parentPanel.rotation.y;
             
-            if (index === 0) {
-                 if (parentPanel.type === 'side') {
-                    linearOffset = parentPanel.width / 2 + PANEL_GAP;
-                 } else {
-                    linearOffset = -parentPanel.width / 2 + PANEL_GAP;
-                 }
-            }
-            
-            const prevSibling = index > 0 ? children[index - 1] : null;
-            if (prevSibling && (prevSibling.type === 'facade' || prevSibling.type === 'leaf')) {
+            // Find the previous sibling of the same type (facade/leaf) to position relative to it
+            const facadeAndLeafSiblings = children.filter(c => c.type === 'facade' || c.type === 'leaf');
+            const currentChildIndexInSiblings = facadeAndLeafSiblings.findIndex(c => c.id === child.id);
+            const prevSibling = currentChildIndexInSiblings > 0 ? facadeAndLeafSiblings[currentChildIndexInSiblings-1] : null;
+
+            if (prevSibling) {
                const prevSiblingPanel = panelMap.get(prevSibling.id);
-               if(prevSiblingPanel) {
+               if (prevSiblingPanel) {
+                // Find the previous sibling in the main 'children' array to correctly get its offset
+                const prevChildIndex = children.findIndex(c => c.id === prevSibling.id);
+                // The linear offset is cumulative
                 linearOffset += prevSiblingPanel.width + PANEL_GAP;
                }
-            }
-
-
-            let offset = linearOffset;
-            if(parentPanel.type === 'side') {
-                offset += child.width / 2;
             } else {
-                offset = linearOffset + child.width / 2;
+                // It's the first facade/leaf child
+                if(parentPanel.type === 'side'){
+                   linearOffset = parentPanel.width / 2;
+                } else {
+                   linearOffset = -parentPanel.width / 2;
+                }
             }
+            
+            const offset = linearOffset + child.width / 2;
             
             let anchorX = parentPanel.position.x;
             let anchorZ = parentPanel.position.z;
