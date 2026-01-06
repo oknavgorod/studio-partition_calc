@@ -2,7 +2,7 @@
 import { useRef, useEffect, useImperativeHandle, forwardRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Panel, FramingProfileSide, VerticalProfileExtension, HorizontalProfileExtension } from './types';
+import type { Panel, FramingProfileSide, VerticalProfileExtension, HorizontalProfileExtension, LegPosition } from './types';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -368,11 +368,31 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             }
         }
         
-        if (panel.legs > 0) {
+         if (panel.legs > 0) {
             const legGeom = new THREE.CylinderGeometry(20, 20, 150, 32);
+            const legSpacing = 50; // Distance between clustered legs
+            
             for (let i = 0; i < panel.legs; i++) {
                 const leg = new THREE.Mesh(legGeom, hardwareMaterial);
-                const xPos = -panel.width/2 + 50 + i * ((panel.width - 100) / (panel.legs > 1 ? panel.legs - 1 : 1));
+                let xPos;
+                const totalLegsWidth = (panel.legs - 1) * legSpacing;
+                
+                switch(panel.legPosition) {
+                    case 'left':
+                        xPos = -panel.width / 2 + 50 + i * legSpacing;
+                        break;
+                    case 'right':
+                        xPos = panel.width / 2 - 50 - totalLegsWidth + i * legSpacing;
+                        break;
+                    case 'center':
+                        const centerOffset = -totalLegsWidth / 2;
+                        xPos = centerOffset + i * legSpacing;
+                        break;
+                    case 'distributed':
+                    default:
+                        xPos = -panel.width/2 + 50 + i * ((panel.width - 100) / (panel.legs > 1 ? panel.legs - 1 : 1));
+                        break;
+                }
                 leg.position.set(xPos, -panel.height/2 - 75, 0);
                 hardwareGroup.add(leg);
             }

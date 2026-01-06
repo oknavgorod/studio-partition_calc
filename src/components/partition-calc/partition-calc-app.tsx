@@ -30,7 +30,7 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
 import type { SceneViewerHandle } from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension, ProfileType } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension, ProfileType, LegPosition } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -244,7 +244,12 @@ export default function PartitionCalcApp() {
             }
 
 
-            const offset = linearOffset + child.width / 2;
+            let offset = linearOffset;
+            if(parentPanel.type === 'side') {
+                offset += child.width / 2;
+            } else {
+                offset = linearOffset + child.width / 2;
+            }
             
             let anchorX = parentPanel.position.x;
             let anchorZ = parentPanel.position.z;
@@ -295,6 +300,7 @@ export default function PartitionCalcApp() {
             rotation: { x: 0, y: 0, z: 0 },
             rotationPivot: 'center',
             legs: 0,
+            legPosition: 'distributed',
         };
 
         newPanel.height = selectedPanel ? selectedPanel.height : 2100;
@@ -651,15 +657,35 @@ export default function PartitionCalcApp() {
                         </Select>
                       </div>
                     </div>
-                    <div className="grid gap-2">
-                      <Label htmlFor="legs">Legs</Label>
-                      <Input
-                        id="legs"
-                        type="number"
-                        value={selectedPanel.legs}
-                        onChange={(e) => updatePanel(selectedPanel.id, { legs: parseInt(e.target.value) || 0 })}
-                        min="0"
-                      />
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-2">
+                        <Label htmlFor="legs">Legs</Label>
+                        <Input
+                            id="legs"
+                            type="number"
+                            value={selectedPanel.legs}
+                            onChange={(e) => updatePanel(selectedPanel.id, { legs: parseInt(e.target.value) || 0 })}
+                            min="0"
+                        />
+                        </div>
+                        <div className="grid gap-2">
+                        <Label htmlFor="leg-position">Leg Position</Label>
+                        <Select
+                            value={selectedPanel.legPosition}
+                            onValueChange={(val: LegPosition) => updatePanel(selectedPanel.id, { legPosition: val })}
+                            disabled={selectedPanel.legs === 0}
+                        >
+                            <SelectTrigger id="leg-position">
+                            <SelectValue placeholder="Select position" />
+                            </SelectTrigger>
+                            <SelectContent>
+                            <SelectItem value="distributed">Distributed</SelectItem>
+                            <SelectItem value="left">Left</SelectItem>
+                            <SelectItem value="center">Center</SelectItem>
+                            <SelectItem value="right">Right</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        </div>
                     </div>
                   {selectedPanel.type === 'side' && selectedPanel.attachmentPosition && (
                     <>

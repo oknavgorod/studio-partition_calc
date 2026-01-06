@@ -8,6 +8,7 @@ export type SidePanelInstallation = 'inside' | 'outside';
 export type VerticalProfileExtension = 'up' | 'down' | 'symmetric';
 export type HorizontalProfileExtension = 'left' | 'right' | 'symmetric';
 export type ProfileType = 'wide-u' | 'narrow-u' | 'frame';
+export type LegPosition = 'left' | 'center' | 'right' | 'distributed';
 
 
 export interface FramingProfile {
@@ -38,6 +39,7 @@ export interface Panel {
     right: FramingProfile;
   };
   legs: number;
+  legPosition: LegPosition;
   hinges?: number;
   lock?: boolean;
   openingDirection?: OpeningDirection;
