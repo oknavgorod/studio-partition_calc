@@ -2,7 +2,7 @@
 import { useRef, useEffect, useImperativeHandle, forwardRef, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { Panel, FramingProfileSide, VerticalProfileExtension, HorizontalProfileExtension, LegPosition } from './types';
+import type { Panel, FramingProfileSide, VerticalProfileExtension, HorizontalProfileExtension } from './types';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -331,10 +331,11 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             const child = hardwareGroup.children[0];
             if(child instanceof THREE.Mesh) {
                 child.geometry.dispose();
-                if(Array.isArray(child.material)) {
-                  child.material.forEach(m => m.dispose());
-                } else if (child.material instanceof THREE.Material) {
-                  child.material.dispose();
+                const material = child.material;
+                if(Array.isArray(material)) {
+                  material.forEach(m => m.dispose());
+                } else if (material instanceof THREE.Material) {
+                  material.dispose();
                 }
             }
             hardwareGroup.remove(child); 
@@ -365,43 +366,6 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
                 const handle = new THREE.Mesh(handleGeom, hardwareMaterial);
                 handle.position.set(lockSide * (panel.width / 2 - 60), 0, PANEL_THICKNESS/2 + 20);
                 hardwareGroup.add(handle);
-            }
-        }
-        
-         if (panel.legs > 0) {
-            const legGeom = new THREE.CylinderGeometry(20, 20, 150, 32);
-            
-            for (let i = 0; i < panel.legs; i++) {
-                const leg = new THREE.Mesh(legGeom, hardwareMaterial);
-                let xPos;
-                
-                switch(panel.legPosition) {
-                    case 'left':
-                        xPos = -panel.width / 2;
-                        break;
-                    case 'right':
-                        xPos = panel.width / 2;
-                        break;
-                    case 'center':
-                         if (panel.legs === 1) {
-                            xPos = 0;
-                        } else {
-                            const totalLegsWidth = (panel.legs - 1) * 50; // 50mm spacing
-                            const centerOffset = -totalLegsWidth / 2;
-                            xPos = centerOffset + i * 50;
-                        }
-                        break;
-                    case 'distributed':
-                    default:
-                        if (panel.legs === 1) {
-                            xPos = 0;
-                        } else {
-                            xPos = -panel.width/2 + i * (panel.width / (panel.legs - 1));
-                        }
-                        break;
-                }
-                leg.position.set(xPos, -panel.height/2 - 75, 0);
-                hardwareGroup.add(leg);
             }
         }
 

@@ -30,7 +30,7 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
 import type { SceneViewerHandle } from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension, ProfileType, LegPosition } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension, ProfileType } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -92,73 +92,81 @@ export default function PartitionCalcApp() {
   }, []);
 
   const repositionPanels = useCallback((panelsToUpdate: Panel[]): Panel[] => {
-    if (panelsToUpdate.length === 0) return [];
-  
     const panelMap = new Map(panelsToUpdate.map(p => [p.id, { ...p }]));
     const roots = panelsToUpdate.filter(p => !p.attachedTo);
     roots.sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
-  
+
+    // First, position root panels linearly
     let currentX = 0;
     roots.forEach(root => {
-      const newX = currentX + root.width / 2;
-      const updatedRoot = panelMap.get(root.id)!;
-      updatedRoot.position.x = newX;
-      currentX += root.width + PANEL_GAP;
+        const updatedRoot = panelMap.get(root.id)!;
+        const newX = currentX + root.width / 2;
+        updatedRoot.position.x = newX;
+        currentX += root.width + PANEL_GAP;
     });
-  
-    const processed = new Set<string>();
-  
-    const updateChildrenOf = (parentId: string) => {
-      if (processed.has(parentId)) return;
-      processed.add(parentId);
-  
-      const parentPanel = panelMap.get(parentId);
-      if (!parentPanel) return;
-  
-      const children = panelsToUpdate.filter(p => p.attachedTo === parentId)
-        .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
-  
-      const facadeLeafChildren = children.filter(c => c.type === 'facade' || c.type === 'leaf');
-      const sideChildren = children.filter(c => c.type === 'side');
-  
-      let linearOffset = 0;
-      if (parentPanel.type === 'side') {
-          linearOffset = parentPanel.width / 2 + PANEL_GAP;
-      } else {
-          linearOffset = -parentPanel.width / 2;
-      }
 
-      facadeLeafChildren.forEach((child) => {
-        const childToUpdate = panelMap.get(child.id)!;
-        const offset = linearOffset + childToUpdate.width / 2;
-        
-        const anchorX = parentPanel.position.x;
-        const anchorZ = parentPanel.position.z;
-        const parentRotY = parentPanel.rotation.y;
-  
-        const newX = anchorX + Math.cos(parentRotY) * offset;
-        const newZ = anchorZ + Math.sin(parentRotY) * offset;
-  
-        childToUpdate.position.x = newX;
-        childToUpdate.position.z = newZ;
-  
-        linearOffset += childToUpdate.width + PANEL_GAP;
-      });
-  
-      sideChildren.forEach(child => {
-        const childToUpdate = panelMap.get(child.id)!;
-        const { x, z } = calculateSidePanelPosition(parentPanel, childToUpdate);
-        childToUpdate.position.x = x;
-        childToUpdate.position.z = z;
-      });
-  
-      children.forEach(child => updateChildrenOf(child.id));
+    const processed = new Set<string>();
+
+    const updateChildrenOf = (parentId: string) => {
+        if (processed.has(parentId)) return;
+        processed.add(parentId);
+
+        const parentPanel = panelMap.get(parentId);
+        if (!parentPanel) return;
+
+        const children = panelsToUpdate.filter(p => p.attachedTo === parentId)
+            .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
+
+        const sideChildren = children.filter(c => c.type === 'side');
+        const nonSideChildren = children.filter(c => c.type !== 'side');
+
+        // Handle side children first
+        sideChildren.forEach(child => {
+            const childToUpdate = panelMap.get(child.id)!;
+            const { x, z } = calculateSidePanelPosition(parentPanel, childToUpdate);
+            childToUpdate.position.x = x;
+            childToUpdate.position.z = z;
+        });
+
+        // Handle linear children (facades, leaves)
+        let linearOffset = 0;
+        if (parentPanel.type === 'side') {
+             linearOffset = parentPanel.width / 2 + PANEL_GAP;
+        } else {
+             // Start from the right edge of the parent
+            linearOffset = parentPanel.width / 2 + PANEL_GAP;
+        }
+       
+        nonSideChildren.forEach((child, index) => {
+            const childToUpdate = panelMap.get(child.id)!;
+             // We need to find the actual siblings that came before this one in the sequence
+            const precedingSiblings = nonSideChildren.slice(0, index);
+            const totalWidthOfPrecedingSiblings = precedingSiblings.reduce((sum, p) => sum + p.width + PANEL_GAP, 0);
+
+            // The offset is from the parent's anchor point
+            const offset = linearOffset + totalWidthOfPrecedingSiblings + childToUpdate.width / 2;
+
+            const anchorX = parentPanel.position.x;
+            const anchorZ = parentPanel.position.z;
+            const parentRotY = parentPanel.rotation.y;
+
+            // Rotate the offset relative to the parent's rotation
+            const newX = anchorX + Math.cos(parentRotY) * offset;
+            const newZ = anchorZ + Math.sin(parentRotY) * offset;
+
+            childToUpdate.position.x = newX;
+            childToUpdate.position.z = newZ;
+        });
+
+        // Recursively update grandchildren
+        children.forEach(child => updateChildrenOf(child.id));
     };
-  
+
+    // Start the recursive update from each root
     roots.forEach(root => updateChildrenOf(root.id));
-  
+
     return Array.from(panelMap.values());
-  }, [calculateSidePanelPosition]);
+}, [calculateSidePanelPosition]);
 
 
   const addPanel = (type: PanelType) => {
@@ -181,8 +189,6 @@ export default function PartitionCalcApp() {
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
             rotationPivot: 'center',
-            legs: 0,
-            legPosition: 'distributed',
         };
 
         newPanel.height = selectedPanel ? selectedPanel.height : 2100;
@@ -400,9 +406,6 @@ export default function PartitionCalcApp() {
     hardwareData.push(['Panel ID', 'Item', 'Quantity']); // Header row
 
     panels.forEach(panel => {
-        if (panel.legs > 0) {
-            hardwareData.push([panel.id, 'Leg', panel.legs]);
-        }
         if (panel.type === 'leaf') {
             if (panel.hinges && panel.hinges > 0) {
                 hardwareData.push([panel.id, 'Hinge', panel.hinges]);
@@ -538,36 +541,6 @@ export default function PartitionCalcApp() {
                           </SelectContent>
                         </Select>
                       </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="grid gap-2">
-                        <Label htmlFor="legs">Legs</Label>
-                        <Input
-                            id="legs"
-                            type="number"
-                            value={selectedPanel.legs}
-                            onChange={(e) => updatePanel(selectedPanel.id, { legs: parseInt(e.target.value) || 0 })}
-                            min="0"
-                        />
-                        </div>
-                        <div className="grid gap-2">
-                        <Label htmlFor="leg-position">Leg Position</Label>
-                        <Select
-                            value={selectedPanel.legPosition}
-                            onValueChange={(val: LegPosition) => updatePanel(selectedPanel.id, { legPosition: val })}
-                            disabled={selectedPanel.legs === 0}
-                        >
-                            <SelectTrigger id="leg-position">
-                            <SelectValue placeholder="Select position" />
-                            </SelectTrigger>
-                            <SelectContent>
-                            <SelectItem value="distributed">Symmetric</SelectItem>
-                            <SelectItem value="left">Left</SelectItem>
-                            <SelectItem value="center">Center</SelectItem>
-                            <SelectItem value="right">Right</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        </div>
                     </div>
                   {selectedPanel.type === 'side' && selectedPanel.attachmentPosition && (
                     <>
