@@ -160,6 +160,8 @@ export default function PartitionCalcApp() {
         parentEdgeOffset = -facade.width / 2;
     } else if (position === 'right') {
         parentEdgeOffset = facade.width / 2;
+    } else if (position === 'center') {
+        parentEdgeOffset = 0; // Center attachment
     }
 
     const zSign = installation === 'outside' ? 1 : -1;
@@ -574,7 +576,7 @@ export default function PartitionCalcApp() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="left">Left Edge</SelectItem>
-                          <SelectItem value="center" disabled>Center</SelectItem>
+                          <SelectItem value="center">Center</SelectItem>
                           <SelectItem value="right">Right Edge</SelectItem>
                         </SelectContent>
                       </Select>
