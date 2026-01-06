@@ -25,7 +25,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/componentsui/select';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
@@ -231,7 +231,7 @@ export default function PartitionCalcApp() {
                  if (parentPanel.type === 'side') {
                     linearOffset = parentPanel.width / 2 + PANEL_GAP;
                  } else {
-                    linearOffset = parentPanel.width / 2 + PANEL_GAP;
+                    linearOffset = -parentPanel.width / 2 + PANEL_GAP;
                  }
             }
             
@@ -679,7 +679,7 @@ export default function PartitionCalcApp() {
                             <SelectValue placeholder="Select position" />
                             </SelectTrigger>
                             <SelectContent>
-                            <SelectItem value="distributed">Distributed</SelectItem>
+                            <SelectItem value="distributed">Symmetric</SelectItem>
                             <SelectItem value="left">Left</SelectItem>
                             <SelectItem value="center">Center</SelectItem>
                             <SelectItem value="right">Right</SelectItem>

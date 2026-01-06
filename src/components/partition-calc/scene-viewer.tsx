@@ -370,27 +370,34 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         
          if (panel.legs > 0) {
             const legGeom = new THREE.CylinderGeometry(20, 20, 150, 32);
-            const legSpacing = 50; // Distance between clustered legs
             
             for (let i = 0; i < panel.legs; i++) {
                 const leg = new THREE.Mesh(legGeom, hardwareMaterial);
                 let xPos;
-                const totalLegsWidth = (panel.legs - 1) * legSpacing;
                 
                 switch(panel.legPosition) {
                     case 'left':
-                        xPos = -panel.width / 2 + 50 + i * legSpacing;
+                        xPos = -panel.width / 2;
                         break;
                     case 'right':
-                        xPos = panel.width / 2 - 50 - totalLegsWidth + i * legSpacing;
+                        xPos = panel.width / 2;
                         break;
                     case 'center':
-                        const centerOffset = -totalLegsWidth / 2;
-                        xPos = centerOffset + i * legSpacing;
+                         if (panel.legs === 1) {
+                            xPos = 0;
+                        } else {
+                            const totalLegsWidth = (panel.legs - 1) * 50; // 50mm spacing
+                            const centerOffset = -totalLegsWidth / 2;
+                            xPos = centerOffset + i * 50;
+                        }
                         break;
                     case 'distributed':
                     default:
-                        xPos = -panel.width/2 + 50 + i * ((panel.width - 100) / (panel.legs > 1 ? panel.legs - 1 : 1));
+                        if (panel.legs === 1) {
+                            xPos = 0;
+                        } else {
+                            xPos = -panel.width/2 + i * (panel.width / (panel.legs - 1));
+                        }
                         break;
                 }
                 leg.position.set(xPos, -panel.height/2 - 75, 0);
