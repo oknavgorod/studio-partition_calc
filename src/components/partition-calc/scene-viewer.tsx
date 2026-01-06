@@ -1,4 +1,3 @@
-
 'use client';
 import { useRef, useEffect, useImperativeHandle, forwardRef, useCallback } from 'react';
 import * as THREE from 'three';
@@ -18,7 +17,7 @@ interface SceneViewerProps {
 }
 
 export interface SceneViewerHandle {
-  exportToPng: () => string | undefined;
+  exportToPng: () => void;
 }
 
 const fontLoader = new FontLoader();
@@ -43,9 +42,13 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 
   useImperativeHandle(ref, () => ({
     exportToPng: () => {
-      if (rendererRef.current && sceneRef.current && cameraRef.current) {
-        rendererRef.current.render(sceneRef.current!, cameraRef.current!);
-        return rendererRef.current.domElement.toDataURL('image/png');
+      const renderer = rendererRef.current;
+      if (renderer) {
+        const dataUrl = renderer.domElement.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = 'partition-design.png';
+        link.href = dataUrl;
+        link.click();
       }
     },
   }));
@@ -317,48 +320,48 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 
         // --- Hardware ---
         let hardwareGroup = mainMesh.getObjectByName('hardwareGroup') as THREE.Group;
-        if (hardwareGroup) {
-            // Dispose and remove all children
-            while(hardwareGroup.children.length > 0){ 
-                const child = hardwareGroup.children[0];
-                if(child instanceof THREE.Mesh) {
-                    child.geometry.dispose();
-                    if(Array.isArray(child.material)) {
-                      child.material.forEach(m => m.dispose());
-                    } else if (child.material instanceof THREE.Material) {
-                      child.material.dispose();
-                    }
-                }
-                hardwareGroup.remove(child); 
-            }
-        } else {
+        if (!hardwareGroup) {
             hardwareGroup = new THREE.Group();
             hardwareGroup.name = 'hardwareGroup';
             mainMesh.add(hardwareGroup);
         }
+
+        // Clear existing hardware before adding new ones
+        while(hardwareGroup.children.length > 0){ 
+            const child = hardwareGroup.children[0];
+            if(child instanceof THREE.Mesh) {
+                child.geometry.dispose();
+                if(Array.isArray(child.material)) {
+                  child.material.forEach(m => m.dispose());
+                } else if (child.material instanceof THREE.Material) {
+                  child.material.dispose();
+                }
+            }
+            hardwareGroup.remove(child); 
+        }
         
         if (panel.type === 'leaf') {
-            const hingeSide = panel.openingDirection === 'left' ? -1 : 1;
+            const hingeSide = panel.openingDirection === 'right' ? 1 : -1;
             const lockSide = -hingeSide;
 
             if (panel.hinges) {
                 for (let i = 0; i < 3; i++) {
                     const hingeGeom = new THREE.BoxGeometry(10, 100, 10);
                     const hinge = new THREE.Mesh(hingeGeom, hardwareMaterial);
-                    hinge.position.set(hingeSide * (panel.width / 2 + 5), (panel.height / 2 - 200) - i * (panel.height / 2 - 200), 0);
+                    hinge.position.set(hingeSide * (panel.width / 2 - 5), (panel.height / 2 - 200) - i * (panel.height / 2 - 200), PANEL_THICKNESS / 2 + 5);
                     hardwareGroup.add(hinge);
                 }
             }
             if (panel.lock) {
-                const lockGeom = new THREE.CylinderGeometry(30, 30, 30, 32);
+                const lockGeom = new THREE.CylinderGeometry(30, 30, 15, 32);
                 const lock = new THREE.Mesh(lockGeom, hardwareMaterial);
-                lock.position.set(lockSide * (panel.width / 2 - 50), 0, 0);
+                lock.position.set(lockSide * (panel.width / 2 - 60), 0, PANEL_THICKNESS/2);
                 lock.rotation.x = Math.PI / 2;
                 hardwareGroup.add(lock);
 
-                const handleGeom = new THREE.TorusGeometry(50, 10, 16, 100);
+                const handleGeom = new THREE.BoxGeometry(20, 120, 20);
                 const handle = new THREE.Mesh(handleGeom, hardwareMaterial);
-                handle.position.set(lockSide * (panel.width / 2 - 50), 0, 0);
+                handle.position.set(lockSide * (panel.width / 2 - 60), 0, PANEL_THICKNESS/2 + 20);
                 hardwareGroup.add(handle);
             }
         }
@@ -366,26 +369,27 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 
         // --- Dimensions ---
         let dimensionsGroup = mainMesh.getObjectByName('dimensionsGroup') as THREE.Group;
-        if (dimensionsGroup) {
-          while(dimensionsGroup.children.length > 0){ 
-              const child = dimensionsGroup.children[0];
-              if (child instanceof THREE.Mesh || child instanceof Line2) {
-                if (child.geometry) child.geometry.dispose();
-                const material = (child as THREE.Mesh).material;
-                if (material) {
-                  if (Array.isArray(material)) {
-                    material.forEach(m => m.dispose());
-                  } else {
-                    material.dispose();
-                  }
-                }
-              }
-              dimensionsGroup.remove(child);
-          }
-        } else {
+        if (!dimensionsGroup) {
             dimensionsGroup = new THREE.Group();
             dimensionsGroup.name = 'dimensionsGroup';
             mainMesh.add(dimensionsGroup); // Add to mainMesh to pivot with it
+        }
+
+        // Clear existing dimensions before adding new ones
+        while(dimensionsGroup.children.length > 0){ 
+            const child = dimensionsGroup.children[0];
+            if (child instanceof THREE.Mesh || child instanceof Line2) {
+              if (child.geometry) child.geometry.dispose();
+              const material = (child as THREE.Mesh).material;
+              if (material) {
+                if (Array.isArray(material)) {
+                  material.forEach(m => m.dispose());
+                } else {
+                  material.dispose();
+                }
+              }
+            }
+            dimensionsGroup.remove(child);
         }
 
         if (helvetikerFont && isSelected) {
@@ -396,8 +400,8 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             // Width dimension
             const widthLineGeom = new LineGeometry();
             widthLineGeom.setPositions([
-                -panel.width / 2, -panel.height / 2 - lineOffset, 0,
-                panel.width / 2, -panel.height / 2 - lineOffset, 0
+                -panel.width / 2, -panel.height / 2 - lineOffset, PANEL_THICKNESS/2 + 1,
+                panel.width / 2, -panel.height / 2 - lineOffset, PANEL_THICKNESS/2 + 1
             ]);
             const widthLine = new Line2(widthLineGeom, dimensionLineMaterial);
             dimensionsGroup.add(widthLine);
@@ -405,14 +409,14 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             const widthTextGeom = new TextGeometry(`${panel.width.toFixed(0)}`, { font: helvetikerFont, size: textSize, height: 1 });
             widthTextGeom.center();
             const widthText = new THREE.Mesh(widthTextGeom, dimensionTextMaterial);
-            widthText.position.set(0, -panel.height / 2 - textOffset, 0);
+            widthText.position.set(0, -panel.height / 2 - textOffset, PANEL_THICKNESS/2 + 1);
             dimensionsGroup.add(widthText);
             
             // Height dimension
             const heightLineGeom = new LineGeometry();
             heightLineGeom.setPositions([
-                -panel.width / 2 - lineOffset, -panel.height / 2, 0,
-                -panel.width / 2 - lineOffset, panel.height / 2, 0
+                -panel.width / 2 - lineOffset, -panel.height / 2, PANEL_THICKNESS/2 + 1,
+                -panel.width / 2 - lineOffset, panel.height / 2, PANEL_THICKNESS/2 + 1
             ]);
             const heightLine = new Line2(heightLineGeom, dimensionLineMaterial);
             dimensionsGroup.add(heightLine);
@@ -420,7 +424,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             const heightTextGeom = new TextGeometry(`${panel.height.toFixed(0)}`, { font: helvetikerFont, size: textSize, height: 1 });
             heightTextGeom.center();
             const heightText = new THREE.Mesh(heightTextGeom, dimensionTextMaterial);
-            heightText.position.set(-panel.width / 2 - textOffset, 0, 0);
+            heightText.position.set(-panel.width / 2 - textOffset, 0, PANEL_THICKNESS/2 + 1);
             heightText.rotation.z = Math.PI / 2;
             dimensionsGroup.add(heightText);
         }
@@ -437,5 +441,3 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
 SceneViewer.displayName = 'SceneViewer';
 
 export default SceneViewer;
-
-    
