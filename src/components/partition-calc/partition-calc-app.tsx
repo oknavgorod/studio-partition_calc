@@ -45,7 +45,7 @@ import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import * as XLSX from 'xlsx';
 
-const PANEL_GAP = 20; // 20mm gap between facade panels
+const PANEL_GAP = 0; // 0mm gap between facade panels
 
 export default function PartitionCalcApp() {
   const [panels, setPanels] = useState<Panel[]>([]);
