@@ -7,12 +7,14 @@ export type RotationPivot = 'left' | 'center' | 'right';
 export type SidePanelInstallation = 'inside' | 'outside';
 export type VerticalProfileExtension = 'up' | 'down' | 'symmetric';
 export type HorizontalProfileExtension = 'left' | 'right' | 'symmetric';
+export type ProfileType = 'wide-u' | 'narrow-u' | 'frame';
 
 
 export interface FramingProfile {
   enabled: boolean;
   length: number;
   extensionDirection: VerticalProfileExtension | HorizontalProfileExtension;
+  profileType: ProfileType;
 }
 
 export interface Panel {

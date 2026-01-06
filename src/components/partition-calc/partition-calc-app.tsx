@@ -30,7 +30,7 @@ import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
 import SceneViewer from './scene-viewer';
 import type { SceneViewerHandle } from './scene-viewer';
-import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension } from './types';
+import type { Panel, PanelType, SidePanelPosition, FramingProfileSide, OpeningDirection, RotationPivot, SidePanelInstallation, VerticalProfileExtension, HorizontalProfileExtension, ProfileType } from './types';
 import {
   DoorOpen,
   FileDown,
@@ -39,9 +39,11 @@ import {
   PanelRight,
   RotateCw,
   Trash2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
+import * as XLSX from 'xlsx';
 
 const PANEL_GAP = 20; // 20mm gap between facade panels
 
@@ -213,8 +215,7 @@ export default function PartitionCalcApp() {
 
         const children = allPanels.filter(p => p.attachedTo === parentId).sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
         
-        let linearOffset = (parentPanel.type === 'side' ? parentPanel.width / 2 : -parentPanel.width / 2) + PANEL_GAP;
-
+        let linearOffset = -parentPanel.width / 2;
 
         children.forEach((child, index) => {
           let newPos: {x: number, y: number, z: number};
@@ -226,20 +227,20 @@ export default function PartitionCalcApp() {
             // Facade or leaf attached to another panel
             const parentRotY = parentPanel.rotation.y;
             
-            // Find previous sibling of the same type attached to the same parent
-            const prevSibling = index > 0 ? children[index - 1] : null;
-            const prevSiblingWidth = (prevSibling && (prevSibling.type === 'facade' || prevSibling.type === 'leaf')) ? prevSibling.width + PANEL_GAP : 0;
-            
-            if (index > 0 && prevSibling) {
-              const prevSiblingPanel = panelMap.get(prevSibling.id);
-              if (prevSiblingPanel) {
-                linearOffset += prevSiblingPanel.width + PANEL_GAP;
-              }
-            } else if (parentPanel.type === 'side') {
-                linearOffset = parentPanel.width / 2 + PANEL_GAP;
+            if (index === 0) {
+                 if (parentPanel.type === 'side') {
+                    linearOffset = parentPanel.width / 2 + PANEL_GAP;
+                 } else {
+                    linearOffset = parentPanel.width / 2 + PANEL_GAP;
+                 }
             }
-             else {
-                linearOffset = parentPanel.width / 2 + PANEL_GAP;
+            
+            const prevSibling = index > 0 ? children[index - 1] : null;
+            if (prevSibling && (prevSibling.type === 'facade' || prevSibling.type === 'leaf')) {
+               const prevSiblingPanel = panelMap.get(prevSibling.id);
+               if(prevSiblingPanel) {
+                linearOffset += prevSiblingPanel.width + PANEL_GAP;
+               }
             }
 
 
@@ -285,10 +286,10 @@ export default function PartitionCalcApp() {
             height: 2100,
             creationTime,
             framingProfiles: {
-                top: { enabled: false, length: 0, extensionDirection: 'left' },
-                bottom: { enabled: false, length: 0, extensionDirection: 'left' },
-                left: { enabled: false, length: 0, extensionDirection: 'down' },
-                right: { enabled: false, length: 0, extensionDirection: 'down' },
+                top: { enabled: false, length: 0, extensionDirection: 'left', profileType: 'wide-u' },
+                bottom: { enabled: false, length: 0, extensionDirection: 'left', profileType: 'wide-u' },
+                left: { enabled: false, length: 0, extensionDirection: 'down', profileType: 'wide-u' },
+                right: { enabled: false, length: 0, extensionDirection: 'down', profileType: 'wide-u' },
             },
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
@@ -453,6 +454,36 @@ export default function PartitionCalcApp() {
     if (sceneViewerRef.current) {
       sceneViewerRef.current.exportToPng();
     }
+  };
+
+  const exportToExcel = () => {
+    const data: any[] = [];
+    data.push(['Panel ID', 'Profile Side', 'Profile Type', 'Length (mm)']); // Header row
+
+    const profileTypeNames: Record<ProfileType, string> = {
+      'wide-u': 'Профиль П широкий',
+      'narrow-u': 'Профиль П узкий',
+      'frame': 'Профиль рамы',
+    };
+
+    panels.forEach(panel => {
+      (Object.keys(panel.framingProfiles) as FramingProfileSide[]).forEach(side => {
+        const profile = panel.framingProfiles[side];
+        if (profile.enabled) {
+          data.push([
+            panel.id,
+            side,
+            profileTypeNames[profile.profileType],
+            profile.length,
+          ]);
+        }
+      });
+    });
+
+    const worksheet = XLSX.utils.aoa_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Framing Profiles');
+    XLSX.writeFile(workbook, 'framing_profiles.xlsx');
   };
 
 
@@ -637,6 +668,29 @@ export default function PartitionCalcApp() {
                           {selectedPanel.framingProfiles[side].enabled && (
                             <div className="grid grid-cols-1 gap-2 pl-6">
                               <div className="grid grid-cols-2 items-center gap-2">
+                                <Label htmlFor={`frame-type-${side}`} className="text-xs">Type</Label>
+                                <Select
+                                  value={selectedPanel.framingProfiles[side].profileType}
+                                  onValueChange={(val: ProfileType) =>
+                                    updatePanel(selectedPanel.id, {
+                                      framingProfiles: {
+                                        ...selectedPanel.framingProfiles,
+                                        [side]: { ...selectedPanel.framingProfiles[side], profileType: val },
+                                      },
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger id={`frame-type-${side}`} className="h-8">
+                                    <SelectValue placeholder="Select type" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="wide-u">Профиль П широкий</SelectItem>
+                                    <SelectItem value="narrow-u">Профиль П узкий</SelectItem>
+                                    <SelectItem value="frame">Профиль рамы</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div className="grid grid-cols-2 items-center gap-2">
                                 <Label htmlFor={`frame-length-${side}`} className="text-xs">Length (mm)</Label>
                                 <Input
                                   id={`frame-length-${side}`}
@@ -752,7 +806,11 @@ export default function PartitionCalcApp() {
           <div className="absolute top-2 left-2 z-10">
             <SidebarTrigger />
           </div>
-          <div className="absolute top-2 right-2 z-10">
+          <div className="absolute top-2 right-2 z-10 flex gap-2">
+             <Button onClick={exportToExcel}>
+              <FileSpreadsheet className="mr-2" />
+              Export Excel
+            </Button>
             <Button onClick={exportToPng}>
               <FileDown className="mr-2" />
               Export PNG
