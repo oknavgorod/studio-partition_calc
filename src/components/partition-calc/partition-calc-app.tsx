@@ -294,13 +294,14 @@ export default function PartitionCalcApp() {
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
             rotationPivot: 'center',
+            legs: 0,
         };
 
         newPanel.height = selectedPanel ? selectedPanel.height : 2100;
         newPanel.position!.y = newPanel.height / 2;
 
         if (type === 'leaf') {
-            newPanel.hinges = true;
+            newPanel.hinges = 2;
             newPanel.lock = true;
             newPanel.openingDirection = 'right';
         }
@@ -506,6 +507,27 @@ export default function PartitionCalcApp() {
     const panelsWorksheet = XLSX.utils.aoa_to_sheet(panelsData);
     XLSX.utils.book_append_sheet(workbook, panelsWorksheet, 'Panel Dimensions');
 
+    // --- Hardware Sheet ---
+    const hardwareData: any[] = [];
+    hardwareData.push(['Panel ID', 'Item', 'Quantity']); // Header row
+
+    panels.forEach(panel => {
+        if (panel.legs > 0) {
+            hardwareData.push([panel.id, 'Leg', panel.legs]);
+        }
+        if (panel.type === 'leaf') {
+            if (panel.hinges && panel.hinges > 0) {
+                hardwareData.push([panel.id, 'Hinge', panel.hinges]);
+            }
+            if (panel.lock) {
+                hardwareData.push([panel.id, 'Handle', 1]);
+                hardwareData.push([panel.id, 'Latch', 1]);
+            }
+        }
+    });
+    const hardwareWorksheet = XLSX.utils.aoa_to_sheet(hardwareData);
+    XLSX.utils.book_append_sheet(workbook, hardwareWorksheet, 'Hardware');
+
 
     // --- Export ---
     XLSX.writeFile(workbook, 'partition_details.xlsx');
@@ -628,6 +650,16 @@ export default function PartitionCalcApp() {
                           </SelectContent>
                         </Select>
                       </div>
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="legs">Legs</Label>
+                      <Input
+                        id="legs"
+                        type="number"
+                        value={selectedPanel.legs}
+                        onChange={(e) => updatePanel(selectedPanel.id, { legs: parseInt(e.target.value) || 0 })}
+                        min="0"
+                      />
                     </div>
                   {selectedPanel.type === 'side' && selectedPanel.attachmentPosition && (
                     <>
@@ -776,28 +808,36 @@ export default function PartitionCalcApp() {
                   {selectedPanel.type === 'leaf' && (
                     <>
                       <Separator />
-                      <div className="grid gap-2">
+                      <div className="grid gap-4">
                         <Label>Hardware</Label>
-                        <div className="flex items-center space-x-2">
-                          <Checkbox
-                            id="hinges"
-                            checked={!!selectedPanel.hinges}
-                            onCheckedChange={(checked) => updatePanel(selectedPanel.id, { hinges: !!checked })}
-                          />
-                          <label htmlFor="hinges" className="text-sm font-medium leading-none">
-                            Hinges
-                          </label>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="grid gap-2">
+                            <Label htmlFor="hinges">Hinges</Label>
+                            <Input
+                                id="hinges"
+                                type="number"
+                                value={selectedPanel.hinges}
+                                onChange={(e) => updatePanel(selectedPanel.id, { hinges: parseInt(e.target.value) || 2 })}
+                                min="2"
+                              />
+                          </div>
+                           <div className="flex items-end space-x-2">
+                            <div className="grid gap-2 w-full">
+                              <Label htmlFor="lock">Lock</Label>
+                              <div className="flex items-center space-x-2 mt-2">
+                                <Checkbox
+                                  id="lock"
+                                  checked={!!selectedPanel.lock}
+                                  onCheckedChange={(checked) => updatePanel(selectedPanel.id, { lock: !!checked })}
+                                />
+                                <label htmlFor="lock" className="text-sm font-medium leading-none">
+                                  Handle & Latch
+                                </label>
+                              </div>
+                             </div>
+                          </div>
                         </div>
-                        <div className="flex items-center space-x-2">
-                          <Checkbox
-                            id="lock"
-                            checked={!!selectedPanel.lock}
-                            onCheckedChange={(checked) => updatePanel(selectedPanel.id, { lock: !!checked })}
-                          />
-                          <label htmlFor="lock" className="text-sm font-medium leading-none">
-                            Lock
-                          </label>
-                        </div>
+
                       </div>
                       <Separator />
                       <div className="grid gap-2">

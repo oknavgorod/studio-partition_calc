@@ -344,11 +344,13 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
             const hingeSide = panel.openingDirection === 'right' ? 1 : -1;
             const lockSide = -hingeSide;
 
-            if (panel.hinges) {
-                for (let i = 0; i < 3; i++) {
+            if (panel.hinges && panel.hinges > 0) {
+                 const numHinges = Math.max(2, panel.hinges);
+                 for (let i = 0; i < numHinges; i++) {
                     const hingeGeom = new THREE.BoxGeometry(10, 100, 10);
                     const hinge = new THREE.Mesh(hingeGeom, hardwareMaterial);
-                    hinge.position.set(hingeSide * (panel.width / 2 - 5), (panel.height / 2 - 200) - i * (panel.height / 2 - 200), PANEL_THICKNESS / 2 + 5);
+                    const yPos = (panel.height / 2 - 200) - i * ((panel.height - 400) / (numHinges -1));
+                    hinge.position.set(hingeSide * (panel.width / 2 - 5), yPos, PANEL_THICKNESS / 2 + 5);
                     hardwareGroup.add(hinge);
                 }
             }
@@ -363,6 +365,16 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
                 const handle = new THREE.Mesh(handleGeom, hardwareMaterial);
                 handle.position.set(lockSide * (panel.width / 2 - 60), 0, PANEL_THICKNESS/2 + 20);
                 hardwareGroup.add(handle);
+            }
+        }
+        
+        if (panel.legs > 0) {
+            const legGeom = new THREE.CylinderGeometry(20, 20, 150, 32);
+            for (let i = 0; i < panel.legs; i++) {
+                const leg = new THREE.Mesh(legGeom, hardwareMaterial);
+                const xPos = -panel.width/2 + 50 + i * ((panel.width - 100) / (panel.legs > 1 ? panel.legs - 1 : 1));
+                leg.position.set(xPos, -panel.height/2 - 75, 0);
+                hardwareGroup.add(leg);
             }
         }
 

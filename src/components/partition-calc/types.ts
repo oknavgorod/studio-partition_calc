@@ -37,7 +37,8 @@ export interface Panel {
     left: FramingProfile;
     right: FramingProfile;
   };
-  hinges?: boolean;
+  legs: number;
+  hinges?: number;
   lock?: boolean;
   openingDirection?: OpeningDirection;
 }
