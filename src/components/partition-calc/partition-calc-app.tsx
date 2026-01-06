@@ -457,8 +457,11 @@ export default function PartitionCalcApp() {
   };
 
   const exportToExcel = () => {
-    const data: any[] = [];
-    data.push(['Panel ID', 'Profile Side', 'Profile Type', 'Length (mm)']); // Header row
+    const workbook = XLSX.utils.book_new();
+
+    // --- Framing Profiles Sheet ---
+    const profilesData: any[] = [];
+    profilesData.push(['Panel ID', 'Profile Side', 'Profile Type', 'Length (mm)']); // Header row
 
     const profileTypeNames: Record<ProfileType, string> = {
       'wide-u': 'Профиль П широкий',
@@ -470,7 +473,7 @@ export default function PartitionCalcApp() {
       (Object.keys(panel.framingProfiles) as FramingProfileSide[]).forEach(side => {
         const profile = panel.framingProfiles[side];
         if (profile.enabled) {
-          data.push([
+          profilesData.push([
             panel.id,
             side,
             profileTypeNames[profile.profileType],
@@ -479,11 +482,33 @@ export default function PartitionCalcApp() {
         }
       });
     });
+    const profilesWorksheet = XLSX.utils.aoa_to_sheet(profilesData);
+    XLSX.utils.book_append_sheet(workbook, profilesWorksheet, 'Framing Profiles');
 
-    const worksheet = XLSX.utils.aoa_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Framing Profiles');
-    XLSX.writeFile(workbook, 'framing_profiles.xlsx');
+    // --- Panel Dimensions Sheet ---
+    const panelsData: any[] = [];
+    panelsData.push(['Panel ID', 'Type', 'Width (mm)', 'Height (mm)']); // Header row
+    
+    const panelTypeNames: Record<PanelType, string> = {
+        'facade': 'Facade',
+        'leaf': 'Leaf',
+        'side': 'Side Panel'
+    };
+
+    panels.forEach(panel => {
+        panelsData.push([
+            panel.id,
+            panelTypeNames[panel.type],
+            panel.width,
+            panel.height
+        ]);
+    });
+    const panelsWorksheet = XLSX.utils.aoa_to_sheet(panelsData);
+    XLSX.utils.book_append_sheet(workbook, panelsWorksheet, 'Panel Dimensions');
+
+
+    // --- Export ---
+    XLSX.writeFile(workbook, 'partition_details.xlsx');
   };
 
 
