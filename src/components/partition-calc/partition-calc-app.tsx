@@ -56,98 +56,7 @@ export default function PartitionCalcApp() {
     () => panels.find((p) => p.id === selectedPanelId) || null,
     [panels, selectedPanelId]
   );
-
-  const calculateFacadePositions = useCallback((currentPanels: Panel[]): Panel[] => {
-    let xOffset = 0;
-    const facadePanels = currentPanels
-      .filter((p) => !p.attachedTo && (p.type === 'facade' || p.type === 'leaf'))
-      .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0)); // Sort by creation time to maintain order
-    
-    const updatedFacadePanels = facadePanels.map((panel) => {
-        const newX = xOffset + panel.width / 2;
-        const updatedPanel = {
-          ...panel,
-          position: { ...panel.position, x: newX },
-        };
-        xOffset += panel.width + PANEL_GAP;
-        return updatedPanel;
-    });
   
-    const facadeMap = new Map(updatedFacadePanels.map(p => [p.id, p]));
-  
-    // Create a map of all panels for easy lookup
-    const allPanelsMap = new Map(currentPanels.map(p => [p.id, p]));
-
-    // First update the main facade line
-    let repositioned = currentPanels.map(p => facadeMap.get(p.id) || p);
-    
-    // Now recursively update attached panels
-    const updateAttachedPanels = (parentId: string) => {
-      const parentPanel = repositioned.find(p => p.id === parentId);
-      if (!parentPanel) return;
-
-      const children = repositioned.filter(p => p.attachedTo === parentId)
-        .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
-      
-      let currentOffset = (parentPanel.type === 'side' ? parentPanel.width / 2 : parentPanel.width / 2);
-      
-      // Separate side panels and facade/leaf panels
-      const sideChildren = children.filter(c => c.type === 'side');
-      const facadeChildren = children.filter(c => c.type === 'facade' || c.type === 'leaf');
-
-
-      sideChildren.forEach(child => {
-        const { x, z } = calculateSidePanelPosition(parentPanel, child);
-        const childIndex = repositioned.findIndex(p => p.id === child.id);
-        if (childIndex !== -1) {
-          repositioned[childIndex] = { ...child, position: { ...child.position, x, z } };
-          updateAttachedPanels(child.id);
-        }
-      });
-      
-      let parentEdgeOffset = parentPanel.type === 'facade' || parentPanel.type === 'leaf' 
-          ? parentPanel.width / 2
-          : parentPanel.width / 2;
-      
-      currentOffset = parentPanel.type === 'side' ? parentPanel.width / 2 : parentPanel.width / 2 - parentPanel.width;
-
-
-      facadeChildren.forEach(child => {
-         const childIndex = repositioned.findIndex(p => p.id === child.id);
-         if(childIndex !== -1){
-            const {x, y, z} = parentPanel.position;
-            const {y: rotY} = parentPanel.rotation;
-
-            const offsetX = currentOffset + child.width / 2 + (repositioned[childIndex - 1] && repositioned[childIndex - 1].attachedTo === parentId ? PANEL_GAP : 0);
-
-            // Position relative to parent
-            let newX, newZ;
-            if (parentPanel.type === 'side') {
-              const offset = parentPanel.width / 2 + child.width / 2 + PANEL_GAP;
-              newX = x + Math.cos(rotY) * offset;
-              newZ = z + Math.sin(rotY) * offset;
-            } else {
-              newX = x + Math.cos(rotY) * offsetX;
-              newZ = z + Math.sin(rotY) * offsetX;
-            }
-            
-            repositioned[childIndex] = { ...child, position: { ...child.position, x: newX, z: newZ }};
-            currentOffset += child.width + PANEL_GAP;
-            updateAttachedPanels(child.id);
-         }
-      });
-    };
-    
-    // Start the recursive update from root panels
-    repositioned.forEach(p => {
-        if (!p.attachedTo) {
-            updateAttachedPanels(p.id);
-        }
-    });
-
-    return repositioned;
-  }, []);
-
   const calculateSidePanelPosition = useCallback((facade: Panel, sidePanel: Panel) => {
     let x = facade.position.x;
     let z = facade.position.z;
@@ -183,104 +92,72 @@ export default function PartitionCalcApp() {
   }, []);
 
   const repositionPanels = useCallback((panelsToUpdate: Panel[]): Panel[] => {
-      let mainFacadePanels = panelsToUpdate.filter(p => !p.attachedTo);
-      mainFacadePanels.sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
+    if (panelsToUpdate.length === 0) return [];
+  
+    const panelMap = new Map(panelsToUpdate.map(p => [p.id, { ...p }]));
+    const roots = panelsToUpdate.filter(p => !p.attachedTo);
+    roots.sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
+  
+    let currentX = 0;
+    roots.forEach(root => {
+      const newX = currentX + root.width / 2;
+      const updatedRoot = panelMap.get(root.id)!;
+      updatedRoot.position.x = newX;
+      currentX += root.width + PANEL_GAP;
+    });
+  
+    const processed = new Set<string>();
+  
+    const updateChildrenOf = (parentId: string) => {
+      if (processed.has(parentId)) return;
+      processed.add(parentId);
+  
+      const parentPanel = panelMap.get(parentId);
+      if (!parentPanel) return;
+  
+      const children = panelsToUpdate.filter(p => p.attachedTo === parentId)
+        .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
+  
+      const facadeLeafChildren = children.filter(c => c.type === 'facade' || c.type === 'leaf');
+      const sideChildren = children.filter(c => c.type === 'side');
+  
+      let linearOffset = 0;
+      if (parentPanel.type === 'side') {
+          linearOffset = parentPanel.width / 2 + PANEL_GAP;
+      } else {
+          linearOffset = -parentPanel.width / 2;
+      }
 
-      let currentX = 0;
-      const positionedMainFacade: Panel[] = [];
-      mainFacadePanels.forEach(panel => {
-        const newX = currentX + panel.width / 2;
-        positionedMainFacade.push({ ...panel, position: { ...panel.position, x: newX } });
-        currentX += panel.width + PANEL_GAP;
-      });
-
-      let allPanels = [...panelsToUpdate];
-      positionedMainFacade.forEach(p => {
-        const index = allPanels.findIndex(ap => ap.id === p.id);
-        if (index !== -1) {
-          allPanels[index] = p;
-        }
-      });
-      
-      const panelMap = new Map(allPanels.map(p => [p.id, p]));
-
-      const processedPanels = new Set<string>();
-
-      const updateChildrenRecursively = (parentId: string) => {
-        if(processedPanels.has(parentId)) return;
-        processedPanels.add(parentId);
+      facadeLeafChildren.forEach((child) => {
+        const childToUpdate = panelMap.get(child.id)!;
+        const offset = linearOffset + childToUpdate.width / 2;
         
-        const parentPanel = panelMap.get(parentId);
-        if (!parentPanel) return;
-
-        const children = allPanels.filter(p => p.attachedTo === parentId).sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
-        
-        // This is the starting offset from the parent's center
-        let linearOffset = -parentPanel.width / 2;
-        if(parentPanel.type === 'side'){
-           linearOffset = parentPanel.width / 2;
-        }
-
-
-        children.forEach((child, index) => {
-          let newPos: {x: number, y: number, z: number};
-
-          if (child.type === 'side') {
-            const { x, z } = calculateSidePanelPosition(parentPanel, child);
-            newPos = { ...child.position, x, z };
-          } else {
-            // Facade or leaf attached to another panel
-            const parentRotY = parentPanel.rotation.y;
-            
-            // Find the previous sibling of the same type (facade/leaf) to position relative to it
-            const facadeAndLeafSiblings = children.filter(c => c.type === 'facade' || c.type === 'leaf');
-            const currentChildIndexInSiblings = facadeAndLeafSiblings.findIndex(c => c.id === child.id);
-            const prevSibling = currentChildIndexInSiblings > 0 ? facadeAndLeafSiblings[currentChildIndexInSiblings-1] : null;
-
-            if (prevSibling) {
-               const prevSiblingPanel = panelMap.get(prevSibling.id);
-               if (prevSiblingPanel) {
-                // Find the previous sibling in the main 'children' array to correctly get its offset
-                const prevChildIndex = children.findIndex(c => c.id === prevSibling.id);
-                // The linear offset is cumulative
-                linearOffset += prevSiblingPanel.width + PANEL_GAP;
-               }
-            } else {
-                // It's the first facade/leaf child
-                if(parentPanel.type === 'side'){
-                   linearOffset = parentPanel.width / 2;
-                } else {
-                   linearOffset = -parentPanel.width / 2;
-                }
-            }
-            
-            const offset = linearOffset + child.width / 2;
-            
-            let anchorX = parentPanel.position.x;
-            let anchorZ = parentPanel.position.z;
-
-            const newX = anchorX + Math.cos(parentRotY) * offset;
-            const newZ = anchorZ + Math.sin(parentRotY) * offset;
-            newPos = { ...child.position, x: newX, z: newZ };
-          }
-
-          const childIndex = allPanels.findIndex(p => p.id === child.id);
-          if (childIndex !== -1) {
-            allPanels[childIndex] = { ...child, position: newPos };
-            panelMap.set(child.id, allPanels[childIndex]);
-          }
-          
-          updateChildrenRecursively(child.id);
-        });
-      };
-
-      allPanels.forEach(p => {
-        if (!p.attachedTo) {
-          updateChildrenRecursively(p.id);
-        }
+        const anchorX = parentPanel.position.x;
+        const anchorZ = parentPanel.position.z;
+        const parentRotY = parentPanel.rotation.y;
+  
+        const newX = anchorX + Math.cos(parentRotY) * offset;
+        const newZ = anchorZ + Math.sin(parentRotY) * offset;
+  
+        childToUpdate.position.x = newX;
+        childToUpdate.position.z = newZ;
+  
+        linearOffset += childToUpdate.width + PANEL_GAP;
       });
-
-      return allPanels;
+  
+      sideChildren.forEach(child => {
+        const childToUpdate = panelMap.get(child.id)!;
+        const { x, z } = calculateSidePanelPosition(parentPanel, childToUpdate);
+        childToUpdate.position.x = x;
+        childToUpdate.position.z = z;
+      });
+  
+      children.forEach(child => updateChildrenOf(child.id));
+    };
+  
+    roots.forEach(root => updateChildrenOf(root.id));
+  
+    return Array.from(panelMap.values());
   }, [calculateSidePanelPosition]);
 
 
