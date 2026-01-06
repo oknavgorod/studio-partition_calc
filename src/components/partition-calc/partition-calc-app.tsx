@@ -213,9 +213,10 @@ export default function PartitionCalcApp() {
 
         const children = allPanels.filter(p => p.attachedTo === parentId).sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
         
-        let linearOffset = parentPanel.width / 2 + PANEL_GAP;
+        let linearOffset = (parentPanel.type === 'side' ? parentPanel.width / 2 : -parentPanel.width / 2) + PANEL_GAP;
 
-        children.forEach(child => {
+
+        children.forEach((child, index) => {
           let newPos: {x: number, y: number, z: number};
 
           if (child.type === 'side') {
@@ -224,23 +225,32 @@ export default function PartitionCalcApp() {
           } else {
             // Facade or leaf attached to another panel
             const parentRotY = parentPanel.rotation.y;
+            
+            // Find previous sibling of the same type attached to the same parent
+            const prevSibling = index > 0 ? children[index - 1] : null;
+            const prevSiblingWidth = (prevSibling && (prevSibling.type === 'facade' || prevSibling.type === 'leaf')) ? prevSibling.width + PANEL_GAP : 0;
+            
+            if (index > 0 && prevSibling) {
+              const prevSiblingPanel = panelMap.get(prevSibling.id);
+              if (prevSiblingPanel) {
+                linearOffset += prevSiblingPanel.width + PANEL_GAP;
+              }
+            } else if (parentPanel.type === 'side') {
+                linearOffset = parentPanel.width / 2 + PANEL_GAP;
+            }
+             else {
+                linearOffset = parentPanel.width / 2 + PANEL_GAP;
+            }
+
+
             const offset = linearOffset + child.width / 2;
             
             let anchorX = parentPanel.position.x;
             let anchorZ = parentPanel.position.z;
 
-            // if parent is side panel, start from its edge
-            if (parentPanel.type === 'side') {
-              const edgeOffset = parentPanel.width / 2;
-              anchorX += Math.cos(parentRotY) * edgeOffset;
-              anchorZ += Math.sin(parentRotY) * edgeOffset;
-            }
-
             const newX = anchorX + Math.cos(parentRotY) * offset;
             const newZ = anchorZ + Math.sin(parentRotY) * offset;
             newPos = { ...child.position, x: newX, z: newZ };
-
-            linearOffset += child.width + PANEL_GAP;
           }
 
           const childIndex = allPanels.findIndex(p => p.id === child.id);
