@@ -46,6 +46,7 @@ import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import * as ExcelJS from 'exceljs';
 
+
 const PANEL_GAP = 0; // 0mm gap between facade panels
 
 export default function PartitionCalcApp() {
