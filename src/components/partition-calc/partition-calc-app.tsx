@@ -96,7 +96,8 @@ export default function PartitionCalcApp() {
 
     const inlinePanels = Array.from(panelMap.values()).filter(p => p.type === 'facade' || p.type === 'leaf');
     inlinePanels.sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
-
+    
+    // Center the whole inline structure
     const totalInlineWidth = inlinePanels.reduce((sum, p) => sum + p.width, 0) + Math.max(0, inlinePanels.length - 1) * PANEL_GAP;
     let currentX = -totalInlineWidth / 2;
 
@@ -107,7 +108,7 @@ export default function PartitionCalcApp() {
         panelToUpdate.rotation.y = 0;
         currentX += panel.width + PANEL_GAP;
     });
-
+    
     const sidePanels = Array.from(panelMap.values()).filter(p => p.type === 'side');
     sidePanels.forEach(sidePanel => {
         const sidePanelToUpdate = panelMap.get(sidePanel.id)!;
@@ -301,6 +302,9 @@ export default function PartitionCalcApp() {
   };
 
   const exportToExcel = () => {
+    if (sceneViewerRef.current) {
+      sceneViewerRef.current.exportToPng();
+    }
     const workbook = XLSX.utils.book_new();
 
     // --- Карта комплектации Sheet ---
