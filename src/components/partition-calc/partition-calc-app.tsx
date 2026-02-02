@@ -94,90 +94,31 @@ export default function PartitionCalcApp() {
   const repositionPanels = useCallback((panelsToUpdate: Panel[]): Panel[] => {
     const panelMap = new Map(panelsToUpdate.map(p => [p.id, { ...p }]));
 
-    // Get all root panels (those not attached to anything in the current set)
-    const roots = panelsToUpdate.filter(p => !p.attachedTo || !panelsToUpdate.some(parent => parent.id === p.attachedTo));
-    // Sort roots by creation time to maintain a stable order
-    roots.sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
+    const inlinePanels = Array.from(panelMap.values()).filter(p => p.type === 'facade' || p.type === 'leaf');
+    inlinePanels.sort((a,b) => (a.creationTime || 0) - (b.creationTime || 0));
 
-    let currentX = 0;
-    const initialZ = 0;
+    const totalInlineWidth = inlinePanels.reduce((sum, p) => sum + p.width, 0) + Math.max(0, inlinePanels.length - 1) * PANEL_GAP;
+    let currentX = -totalInlineWidth / 2;
 
-    // First pass: Position all root panels along the X-axis
-    roots.forEach(root => {
-        const updatedRoot = panelMap.get(root.id)!;
-        const newX = currentX + updatedRoot.width / 2;
-        updatedRoot.position.x = newX;
-        updatedRoot.position.z = initialZ;
-        currentX += updatedRoot.width + PANEL_GAP;
+    inlinePanels.forEach(panel => {
+        const panelToUpdate = panelMap.get(panel.id)!;
+        panelToUpdate.position.x = currentX + panel.width / 2;
+        panelToUpdate.position.z = 0;
+        panelToUpdate.rotation.y = 0;
+        currentX += panel.width + PANEL_GAP;
     });
 
-    const processedChildren = new Set<string>();
-
-    const updateChildrenOf = (parentId: string) => {
-        if (processedChildren.has(parentId)) return;
-        
-        const parentPanel = panelMap.get(parentId);
-        if (!parentPanel) return;
-
-        processedChildren.add(parentId);
-
-        const children = Array.from(panelMap.values())
-            .filter(p => p.attachedTo === parentId)
-            .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
-
-        let cumulativeOffset = -(parentPanel.width / 2);
-
-        if(parentPanel.type === 'side') {
-          // Children of side panels are positioned relative to the side panel's center-line
-          cumulativeOffset = -parentPanel.width / 2;
+    const sidePanels = Array.from(panelMap.values()).filter(p => p.type === 'side');
+    sidePanels.forEach(sidePanel => {
+        const sidePanelToUpdate = panelMap.get(sidePanel.id)!;
+        const parent = panelMap.get(sidePanelToUpdate.attachedTo!);
+        if (parent) {
+            const { x, z } = calculateSidePanelPosition(parent, sidePanelToUpdate);
+            sidePanelToUpdate.position.x = x;
+            sidePanelToUpdate.position.z = z;
+            sidePanelToUpdate.rotation.y = parent.rotation.y + Math.PI / 2;
         }
-
-        children.forEach((child) => {
-            const childToUpdate = panelMap.get(child.id)!;
-            
-            if (child.type === 'side') {
-                const { x, z } = calculateSidePanelPosition(parentPanel, childToUpdate);
-                childToUpdate.position.x = x;
-                childToUpdate.position.z = z;
-            } else {
-                 const childWidth = childToUpdate.width;
-                 const offset = cumulativeOffset + childWidth / 2;
-
-                 const parentRotY = parentPanel.rotation.y;
-                 
-                 let newX, newZ;
-
-                 if (parentPanel.type === 'side') {
-                    // Position relative to the side panel's edge, oriented perpendicularly
-                    const sidePanelEdgeX = parentPanel.position.x + Math.cos(parentPanel.rotation.y) * (parentPanel.width/2);
-                    const sidePanelEdgeZ = parentPanel.position.z + Math.sin(parentPanel.rotation.y) * (parentPanel.width/2);
-                    
-                    const perpendicularRot = parentPanel.rotation.y - Math.PI / 2;
-                    const childOffset = cumulativeOffset + childWidth / 2;
-
-                    newX = parentPanel.position.x + Math.sin(parentRotY) * childOffset;
-                    newZ = parentPanel.position.z - Math.cos(parentRotY) * childOffset;
-
-                 } else {
-                    // Standard inline positioning
-                    newX = parentPanel.position.x + Math.cos(parentRotY) * offset;
-                    newZ = parentPanel.position.z + Math.sin(parentRotY) * offset;
-                 }
-                 
-                 childToUpdate.position.x = newX;
-                 childToUpdate.position.z = newZ;
-                 
-                 cumulativeOffset += childWidth + PANEL_GAP;
-            }
-        });
-
-        // Recursively update grandchildren
-        children.forEach(child => updateChildrenOf(child.id));
-    };
-
-    // Update children for all panels, starting from the roots
-    const allIds = Array.from(panelMap.keys());
-    allIds.forEach(id => updateChildrenOf(id));
+    });
 
     return Array.from(panelMap.values());
   }, [calculateSidePanelPosition]);
@@ -202,7 +143,6 @@ export default function PartitionCalcApp() {
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
             rotationPivot: 'center',
-            legs: 0,
         };
 
         newPanel.height = selectedPanel ? selectedPanel.height : 2100;
@@ -213,9 +153,17 @@ export default function PartitionCalcApp() {
             newPanel.lock = true;
             newPanel.openingDirection = 'right';
         }
-
+        
+        if (type !== 'facade') {
+            if (selectedPanel) {
+                newPanel.attachedTo = selectedPanel.id;
+            } else if (type === 'side') {
+                alert('Please select a panel to attach the side panel to.');
+                return prevPanels;
+            }
+        }
+        
         if (selectedPanel) {
-            newPanel.attachedTo = selectedPanel.id;
             newPanel.height = selectedPanel.height; // Inherit height
             newPanel.position!.y = selectedPanel.position.y;
             
@@ -228,10 +176,6 @@ export default function PartitionCalcApp() {
                  newPanel.rotation = { ...selectedPanel.rotation };
             }
         } else {
-            if (type === 'side') {
-                alert('Please select a panel to attach the side panel to.');
-                return prevPanels;
-            }
              newPanel.position = { x: 0, y: newPanel.height! / 2, z: 0 };
         }
 
@@ -266,41 +210,22 @@ export default function PartitionCalcApp() {
             const newHeight = updates.height;
             const panelMap = new Map(newPanels.map(p => [p.id, p]));
             
-            // Find the root of the chain
-            let rootId = id;
-            let current = panelMap.get(id);
-            while(current && current.attachedTo) {
-                const parent = panelMap.get(current.attachedTo);
-                if (!parent) break;
-                rootId = parent.id;
-                current = parent;
-            }
-
-            // Propagate height change down from the root
-            const updateChainHeight = (panelId: string, height: number, processedIds: Set<string>) => {
-                if (processedIds.has(panelId)) return;
-                processedIds.add(panelId);
-                
-                const panelIndex = newPanels.findIndex(p => p.id === panelId);
-                if (panelIndex !== -1) {
-                    const oldPanel = newPanels[panelIndex];
-                    if (oldPanel.height !== height) {
-                        newPanels[panelIndex] = { 
-                            ...oldPanel, 
-                            height: height, 
-                            position: { ...oldPanel.position, y: height / 2 },
-                            framingProfiles: {
-                                ...oldPanel.framingProfiles,
-                                left: { ...oldPanel.framingProfiles.left, length: height },
-                                right: { ...oldPanel.framingProfiles.right, length: height },
-                            }
-                        };
-                        const children = newPanels.filter(p => p.attachedTo === panelId);
-                        children.forEach(child => updateChainHeight(child.id, height, processedIds));
-                    }
-                }
-            };
-            updateChainHeight(rootId, newHeight, new Set());
+            // Propagate height change to all panels for simplicity
+            newPanels = newPanels.map(p => {
+              if (p.height !== newHeight) {
+                return {
+                  ...p,
+                  height: newHeight,
+                  position: { ...p.position, y: newHeight / 2 },
+                  framingProfiles: {
+                    ...p.framingProfiles,
+                    left: { ...p.framingProfiles.left, length: newHeight },
+                    right: { ...p.framingProfiles.right, length: newHeight },
+                  }
+                };
+              }
+              return p;
+            });
             panelUpdated = true;
         }
 
@@ -606,7 +531,7 @@ export default function PartitionCalcApp() {
                               });
                             }}
                             step="1"
-                            disabled={selectedPanel.type === 'side' || (!!selectedPanel.attachedTo)}
+                            disabled={selectedPanel.type === 'side' || (!!selectedPanel.attachedTo && (selectedPanel.type === 'facade' || selectedPanel.type === 'leaf'))}
                           />
                         </div>
                       </div>
