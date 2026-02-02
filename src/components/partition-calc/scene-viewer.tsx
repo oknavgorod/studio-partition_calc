@@ -63,37 +63,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         scene.background = null;
         if (grid) grid.visible = false;
         if (ground) ground.visible = false;
-
-        // Add dimensions for export
-        const exportDimensionGroups: { parent: THREE.Object3D, group: THREE.Group }[] = [];
-        if (helvetikerFont) {
-            panels.forEach(panel => {
-                const panelGroup = meshesRef.current.get(panel.id);
-                if (panelGroup) {
-                    const mainMesh = panelGroup.getObjectByName("mainMesh") as THREE.Mesh;
-                    if (mainMesh) {
-                        const textSize = Math.min(panel.width, panel.height) / 18;
-                        const text = `${panel.width.toFixed(0)} x ${panel.height.toFixed(0)}`;
-                        
-                        const textGeom = new TextGeometry(text, { font: helvetikerFont, size: textSize, height: 1 });
-                        textGeom.center();
-                        
-                        const textMaterial = new THREE.MeshBasicMaterial({ color: 0x333333 });
-                        const dimensionText = new THREE.Mesh(textGeom, textMaterial);
-                        dimensionText.position.z = PANEL_THICKNESS / 2 + 2; // Slightly in front
-                        
-                        const exportGroup = new THREE.Group();
-                        exportGroup.name = "exportDimensionsGroup";
-                        exportGroup.add(dimensionText);
-                        
-                        mainMesh.add(exportGroup);
-                        exportDimensionGroups.push({ parent: mainMesh, group: exportGroup });
-                    }
-                }
-            });
-        }
-
-
+        
         // --- Start of new logic: Auto-framing ---
         const boundingBox = new THREE.Box3();
         let contentExists = false;
@@ -141,19 +111,6 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
         
         const dataUrl = renderer.domElement.toDataURL('image/png');
         
-        // Remove temporary dimensions
-        exportDimensionGroups.forEach(({ parent, group }) => {
-            parent.remove(group);
-            group.traverse(child => {
-                if (child instanceof THREE.Mesh) {
-                    child.geometry.dispose();
-                    if (child.material instanceof THREE.Material) {
-                        child.material.dispose();
-                    }
-                }
-            });
-        });
-
         // Restore original state
         scene.background = originalBackground;
         if (grid) grid.visible = gridVisible;
