@@ -46,7 +46,7 @@ import {
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import * as ExcelJS from 'exceljs';
-import DxfWriter from 'dxf-writer';
+import Drawing from 'dxf-writer';
 
 
 const PANEL_GAP = 0; // 0mm gap between facade panels
@@ -312,7 +312,7 @@ export default function PartitionCalcApp() {
   };
 
   const exportToDxf = () => {
-    const writer = new DxfWriter();
+    const writer = new Drawing();
     let xOffset = 0;
     const spacing = 100; // 100mm spacing
 
@@ -324,7 +324,7 @@ export default function PartitionCalcApp() {
         [xOffset + width, height],
         [xOffset, height]
       ];
-      writer.addPolyline(points, { closed: true });
+      writer.addPolyline(points, true);
 
       const textHeight = Math.min(width, height) * 0.05; // 5% of smallest dimension
       writer.addText(
@@ -332,9 +332,7 @@ export default function PartitionCalcApp() {
         height / 2,
         textHeight,
         0, // rotation
-        `${width.toFixed(0)}x${height.toFixed(0)}`,
-        'center', // horizontal alignment
-        'middle'  // vertical alignment
+        `${width.toFixed(0)}x${height.toFixed(0)}`
       );
 
       xOffset += width + spacing;
