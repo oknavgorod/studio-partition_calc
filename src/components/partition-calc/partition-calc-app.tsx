@@ -93,51 +93,44 @@ export default function PartitionCalcApp() {
 
   const repositionPanels = useCallback((panelsToUpdate: Panel[]): Panel[] => {
     const panelMap = new Map(panelsToUpdate.map(p => [p.id, { ...p }]));
+
+    // Get all root panels (those not attached to anything in the current set)
     const roots = panelsToUpdate.filter(p => !p.attachedTo || !panelsToUpdate.some(parent => parent.id === p.attachedTo));
+    // Sort roots by creation time to maintain a stable order
     roots.sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
 
     let currentX = 0;
     const initialZ = 0;
-    const processedRoots = new Set<string>();
 
-    const positionRoots = () => {
-        roots.forEach(root => {
-            if (processedRoots.has(root.id)) return;
-            
-            const updatedRoot = panelMap.get(root.id)!;
-            const newX = currentX + updatedRoot.width / 2;
-            updatedRoot.position.x = newX;
-            updatedRoot.position.z = initialZ;
-            currentX += updatedRoot.width + PANEL_GAP;
-            processedRoots.add(root.id);
-        });
-    };
-
-    positionRoots();
+    // First pass: Position all root panels along the X-axis
+    roots.forEach(root => {
+        const updatedRoot = panelMap.get(root.id)!;
+        const newX = currentX + updatedRoot.width / 2;
+        updatedRoot.position.x = newX;
+        updatedRoot.position.z = initialZ;
+        currentX += updatedRoot.width + PANEL_GAP;
+    });
 
     const processedChildren = new Set<string>();
 
     const updateChildrenOf = (parentId: string) => {
         if (processedChildren.has(parentId)) return;
-        processedChildren.add(parentId);
         
         const parentPanel = panelMap.get(parentId);
         if (!parentPanel) return;
 
-        const children = Array.from(panelMap.values()).filter(p => p.attachedTo === parentId)
+        processedChildren.add(parentId);
+
+        const children = Array.from(panelMap.values())
+            .filter(p => p.attachedTo === parentId)
             .sort((a, b) => (a.creationTime || 0) - (b.creationTime || 0));
 
-        let cumulativeOffset = 0;
-        let startOffset = 0;
+        let cumulativeOffset = -(parentPanel.width / 2);
 
-        // If parent is a side panel, children start from its center
-        if (parentPanel.type === 'side') {
-           startOffset = 0;
-        } else {
-           startOffset = parentPanel.width / 2;
+        if(parentPanel.type === 'side') {
+          // Children of side panels are positioned relative to the side panel's center-line
+          cumulativeOffset = -parentPanel.width / 2;
         }
-        
-        cumulativeOffset = startOffset + PANEL_GAP;
 
         children.forEach((child) => {
             const childToUpdate = panelMap.get(child.id)!;
@@ -147,56 +140,47 @@ export default function PartitionCalcApp() {
                 childToUpdate.position.x = x;
                 childToUpdate.position.z = z;
             } else {
-                const childWidth = childToUpdate.width;
-                const offset = cumulativeOffset + childWidth / 2;
-                
-                const anchorX = parentPanel.position.x;
-                const anchorZ = parentPanel.position.z;
-                const parentRotY = parentPanel.rotation.y;
+                 const childWidth = childToUpdate.width;
+                 const offset = cumulativeOffset + childWidth / 2;
 
-                const rotatedOffsetX = Math.cos(parentRotY) * offset;
-                const rotatedOffsetZ = Math.sin(parentRotY) * offset;
-                
-                let newX, newZ;
+                 const parentRotY = parentPanel.rotation.y;
+                 
+                 let newX, newZ;
 
-                if (parentPanel.type === 'side') {
-                    // Position relative to the side panel's edge
-                     const sidePanelEdgeX = parentPanel.position.x + Math.cos(parentPanel.rotation.y) * (parentPanel.width/2);
-                     const sidePanelEdgeZ = parentPanel.position.z + Math.sin(parentPanel.rotation.y) * (parentPanel.width/2);
+                 if (parentPanel.type === 'side') {
+                    // Position relative to the side panel's edge, oriented perpendicularly
+                    const sidePanelEdgeX = parentPanel.position.x + Math.cos(parentPanel.rotation.y) * (parentPanel.width/2);
+                    const sidePanelEdgeZ = parentPanel.position.z + Math.sin(parentPanel.rotation.y) * (parentPanel.width/2);
+                    
+                    const perpendicularRot = parentPanel.rotation.y - Math.PI / 2;
+                    const childOffset = cumulativeOffset + childWidth / 2;
 
-                     const perpendicularRot = parentPanel.rotation.y - Math.PI / 2;
-                     const childOffset = childWidth / 2;
+                    newX = parentPanel.position.x + Math.sin(parentRotY) * childOffset;
+                    newZ = parentPanel.position.z - Math.cos(parentRotY) * childOffset;
 
-                     newX = sidePanelEdgeX + Math.cos(perpendicularRot) * childOffset;
-                     newZ = sidePanelEdgeZ + Math.sin(perpendicularRot) * childOffset;
-                } else {
-                    newX = anchorX + rotatedOffsetX;
-                    newZ = anchorZ + rotatedOffsetZ;
-                }
-                
-                childToUpdate.position.x = newX;
-                childToUpdate.position.z = newZ;
-                
-                cumulativeOffset += childWidth + PANEL_GAP;
+                 } else {
+                    // Standard inline positioning
+                    newX = parentPanel.position.x + Math.cos(parentRotY) * offset;
+                    newZ = parentPanel.position.z + Math.sin(parentRotY) * offset;
+                 }
+                 
+                 childToUpdate.position.x = newX;
+                 childToUpdate.position.z = newZ;
+                 
+                 cumulativeOffset += childWidth + PANEL_GAP;
             }
         });
 
+        // Recursively update grandchildren
         children.forEach(child => updateChildrenOf(child.id));
     };
 
-    roots.forEach(root => updateChildrenOf(root.id));
-
-    // Handle children of non-root panels that might not have been processed
-    const allPanelIds = Array.from(panelMap.keys());
-    allPanelIds.forEach(id => {
-      if (!processedChildren.has(id)) {
-        updateChildrenOf(id);
-      }
-    });
+    // Update children for all panels, starting from the roots
+    const allIds = Array.from(panelMap.keys());
+    allIds.forEach(id => updateChildrenOf(id));
 
     return Array.from(panelMap.values());
-}, [calculateSidePanelPosition]);
-
+  }, [calculateSidePanelPosition]);
 
   const addPanel = (type: PanelType) => {
     setPanels(prevPanels => {
@@ -420,7 +404,7 @@ export default function PartitionCalcApp() {
         [],
         ["Количество:", totalPanels],
         ["Площадь:", totalArea.toFixed(2).replace('.', ',')],
-        [], ...Array(13).fill([])
+        [], ...Array(13).fill([]).map(() => [])
     ];
 
     configData[5][3] = "Наименование";
