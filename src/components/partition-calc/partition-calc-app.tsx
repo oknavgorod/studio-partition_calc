@@ -324,7 +324,7 @@ export default function PartitionCalcApp() {
         [xOffset + width, height],
         [xOffset, height]
       ];
-      writer.addLwPolyline(points, { closed: true });
+      writer.addPolyline(points, { closed: true });
 
       const textHeight = Math.min(width, height) * 0.05; // 5% of smallest dimension
       writer.addText(
