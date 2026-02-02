@@ -40,6 +40,7 @@ import {
   RotateCw,
   Trash2,
   FileSpreadsheet,
+  Box,
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
@@ -298,6 +299,12 @@ export default function PartitionCalcApp() {
   const exportToPng = () => {
     if (sceneViewerRef.current) {
       sceneViewerRef.current.exportToPng();
+    }
+  };
+
+  const exportToGltf = () => {
+    if (sceneViewerRef.current) {
+      sceneViewerRef.current.exportToGltf();
     }
   };
 
@@ -801,6 +808,10 @@ export default function PartitionCalcApp() {
             <Button onClick={exportToPng}>
               <FileDown className="mr-2" />
               Export PNG
+            </Button>
+            <Button onClick={exportToGltf}>
+              <Box className="mr-2" />
+              Export 3D
             </Button>
           </div>
           <SceneViewer

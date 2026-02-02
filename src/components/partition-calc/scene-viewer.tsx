@@ -9,6 +9,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
 import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 interface SceneViewerProps {
   panels: Panel[];
@@ -19,6 +20,7 @@ interface SceneViewerProps {
 export interface SceneViewerHandle {
   exportToPng: () => void;
   getPngDataUrl: () => string | undefined;
+  exportToGltf: () => void;
 }
 
 const fontLoader = new FontLoader();
@@ -125,6 +127,66 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
     },
     getPngDataUrl: () => {
       return getPngDataUrlInternal();
+    },
+    exportToGltf: () => {
+      const scene = sceneRef.current;
+      if (!scene || !meshesRef.current) return;
+
+      const exporter = new GLTFExporter();
+      
+      // Temporarily hide dimension lines for export
+      const dimensionGroups: THREE.Group[] = [];
+      meshesRef.current.forEach(panelGroup => {
+        const mainMesh = panelGroup.getObjectByName("mainMesh");
+        if (mainMesh) {
+            const dimGroup = mainMesh.getObjectByName("dimensionsGroup") as THREE.Group;
+            if (dimGroup && dimGroup.visible) {
+                dimensionGroups.push(dimGroup);
+                dimGroup.visible = false;
+            }
+        }
+      });
+      
+      const objectsToExport = Array.from(meshesRef.current.values());
+
+      if (objectsToExport.length === 0) {
+        console.warn("No objects to export.");
+        dimensionGroups.forEach(g => g.visible = true); // Restore visibility
+        return;
+      }
+
+      const save = (blob: Blob, filename: string) => {
+        const link = document.createElement('a');
+        document.body.appendChild(link);
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
+      };
+
+      const onExportComplete = () => {
+        // Restore visibility of dimension lines
+        dimensionGroups.forEach(g => g.visible = true);
+      };
+
+      exporter.parse(
+        objectsToExport,
+        (result) => {
+          onExportComplete();
+          if (result instanceof ArrayBuffer) {
+            save(new Blob([result], { type: 'application/octet-stream' }), 'partition-design.glb');
+          } else {
+            const output = JSON.stringify(result, null, 2);
+            save(new Blob([output], { type: 'text/plain' }), 'partition-design.gltf');
+          }
+        },
+        (error) => {
+            console.error('An error happened during GLTF export:', error);
+            onExportComplete();
+        },
+        { binary: true }
+      );
     }
   }), [getPngDataUrlInternal]);
   
