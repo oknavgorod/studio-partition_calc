@@ -43,12 +43,38 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
   useImperativeHandle(ref, () => ({
     exportToPng: () => {
       const renderer = rendererRef.current;
-      if (renderer) {
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      
+      if (renderer && scene && camera) {
+        const grid = scene.getObjectByName('grid');
+        const ground = scene.getObjectByName('ground');
+        
+        const originalBackground = scene.background;
+        const gridVisible = grid ? grid.visible : false;
+        const groundVisible = ground ? ground.visible : false;
+
+        // Prepare for export
+        scene.background = null;
+        if (grid) grid.visible = false;
+        if (ground) ground.visible = false;
+        
+        // Render the scene for export
+        renderer.render(scene, camera);
+        
         const dataUrl = renderer.domElement.toDataURL('image/png');
+        
+        // Restore original state
+        scene.background = originalBackground;
+        if (grid) grid.visible = gridVisible;
+        if (ground) ground.visible = groundVisible;
+
         const link = document.createElement('a');
         link.download = 'partition-design.png';
         link.href = dataUrl;
         link.click();
+
+        // The animation loop will re-render the scene with the original settings on the next frame.
       }
     },
   }));
@@ -75,7 +101,7 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
     cameraRef.current = camera;
 
     // Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
@@ -116,12 +142,14 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
     const groundGeometry = new THREE.PlaneGeometry(20000, 20000);
     const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.2 });
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.name = 'ground';
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
     
     // Grid
     const gridHelper = new THREE.GridHelper(20000, 20, 0xcccccc, 0xdddddd);
+    gridHelper.name = 'grid';
     scene.add(gridHelper);
 
     // Animation loop
