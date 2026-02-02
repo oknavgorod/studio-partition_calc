@@ -18,6 +18,7 @@ interface SceneViewerProps {
 
 export interface SceneViewerHandle {
   exportToPng: () => void;
+  getPngDataUrl: () => string | undefined;
 }
 
 const fontLoader = new FontLoader();
@@ -40,95 +41,92 @@ const SceneViewer = forwardRef<SceneViewerHandle, SceneViewerProps>(({
   const lastCameraPosition = useRef<THREE.Vector3>(new THREE.Vector3(5000, 4000, 8000));
   const lastTargetPosition = useRef<THREE.Vector3>(new THREE.Vector3(0, 1000, 0));
 
+  const getPngDataUrlInternal = useCallback(() => {
+    const renderer = rendererRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    
+    if (renderer && scene && camera && controls) {
+      const grid = scene.getObjectByName('grid');
+      const ground = scene.getObjectByName('ground');
+      
+      const originalBackground = scene.background;
+      const gridVisible = grid ? grid.visible : false;
+      const groundVisible = ground ? ground.visible : false;
+      const originalCameraPosition = camera.position.clone();
+      const originalControlsTarget = controls.target.clone();
+
+      scene.background = null;
+      if (grid) grid.visible = false;
+      if (ground) ground.visible = false;
+      
+      const boundingBox = new THREE.Box3();
+      let contentExists = false;
+      
+      panels.forEach(panel => {
+        const mesh = meshesRef.current.get(panel.id);
+        if (mesh) {
+          boundingBox.expandByObject(mesh);
+          contentExists = true;
+        }
+      });
+      
+      if (contentExists && !boundingBox.isEmpty()) {
+          const center = boundingBox.getCenter(new THREE.Vector3());
+          const size = boundingBox.getSize(new THREE.Vector3());
+
+          const maxDim = Math.max(size.x, size.y, size.z);
+          
+          let cameraDistance = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+          cameraDistance *= 1.25;
+
+          const direction = new THREE.Vector3();
+          direction.subVectors(camera.position, controls.target).normalize();
+          
+          if (direction.lengthSq() === 0) {
+            direction.set(0, 0.5, 1);
+          }
+
+          const newPosition = new THREE.Vector3();
+          newPosition.copy(center).add(direction.multiplyScalar(cameraDistance));
+          
+          camera.position.copy(newPosition);
+          controls.target.copy(center);
+          controls.update();
+      }
+      
+      renderer.render(scene, camera);
+      
+      const dataUrl = renderer.domElement.toDataURL('image/png');
+      
+      scene.background = originalBackground;
+      if (grid) grid.visible = gridVisible;
+      if (ground) ground.visible = groundVisible;
+      camera.position.copy(originalCameraPosition);
+      controls.target.copy(originalControlsTarget);
+      controls.update();
+
+      return dataUrl;
+    }
+    return undefined;
+  }, [panels]);
+
+
   useImperativeHandle(ref, () => ({
     exportToPng: () => {
-      const renderer = rendererRef.current;
-      const scene = sceneRef.current;
-      const camera = cameraRef.current;
-      const controls = controlsRef.current;
-      
-      if (renderer && scene && camera && controls) {
-        const grid = scene.getObjectByName('grid');
-        const ground = scene.getObjectByName('ground');
-        
-        // Store original states
-        const originalBackground = scene.background;
-        const gridVisible = grid ? grid.visible : false;
-        const groundVisible = ground ? ground.visible : false;
-        const originalCameraPosition = camera.position.clone();
-        const originalControlsTarget = controls.target.clone();
-
-
-        // Prepare for export
-        scene.background = null;
-        if (grid) grid.visible = false;
-        if (ground) ground.visible = false;
-        
-        // --- Start of new logic: Auto-framing ---
-        const boundingBox = new THREE.Box3();
-        let contentExists = false;
-        
-        panels.forEach(panel => {
-          const mesh = meshesRef.current.get(panel.id);
-          if (mesh) {
-            boundingBox.expandByObject(mesh);
-            contentExists = true;
-          }
-        });
-        
-        if (contentExists && !boundingBox.isEmpty()) {
-            const center = boundingBox.getCenter(new THREE.Vector3());
-            const size = boundingBox.getSize(new THREE.Vector3());
-
-            const maxDim = Math.max(size.x, size.y, size.z);
-            const fov = camera.fov * (Math.PI / 180);
-            
-            // Calculate distance to fit the object in view
-            let cameraDistance = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
-            cameraDistance *= 1.25; // Add some padding
-
-            // Maintain the current camera viewing angle (direction)
-            const direction = new THREE.Vector3();
-            direction.subVectors(camera.position, controls.target).normalize();
-            
-            if (direction.lengthSq() === 0) {
-              // Handle case where camera is at the target
-              direction.set(0, 0.5, 1);
-            }
-
-            // Set new camera position and target
-            const newPosition = new THREE.Vector3();
-            newPosition.copy(center).add(direction.multiplyScalar(cameraDistance));
-            
-            camera.position.copy(newPosition);
-            controls.target.copy(center);
-            controls.update(); // Make sure controls know about the change
-        }
-        // --- End of new logic ---
-        
-        // Render the scene for export
-        renderer.render(scene, camera);
-        
-        const dataUrl = renderer.domElement.toDataURL('image/png');
-        
-        // Restore original state
-        scene.background = originalBackground;
-        if (grid) grid.visible = gridVisible;
-        if (ground) ground.visible = groundVisible;
-        camera.position.copy(originalCameraPosition);
-        controls.target.copy(originalControlsTarget);
-        controls.update();
-
-
+      const dataUrl = getPngDataUrlInternal();
+      if (dataUrl) {
         const link = document.createElement('a');
         link.download = 'partition-design.png';
         link.href = dataUrl;
         link.click();
-
-        // The animation loop will re-render the scene with the original settings on the next frame.
       }
     },
-  }), [panels]);
+    getPngDataUrl: () => {
+      return getPngDataUrlInternal();
+    }
+  }), [getPngDataUrlInternal]);
   
   useEffect(() => {
     if (!mountRef.current) return;

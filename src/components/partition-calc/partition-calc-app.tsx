@@ -43,7 +43,7 @@ import {
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
-import * as XLSX from 'xlsx';
+import * as ExcelJS from 'exceljs';
 
 const PANEL_GAP = 0; // 0mm gap between facade panels
 
@@ -301,11 +301,18 @@ export default function PartitionCalcApp() {
     }
   };
 
-  const exportToExcel = () => {
-    if (sceneViewerRef.current) {
-      sceneViewerRef.current.exportToPng();
+  const exportToExcel = async () => {
+    if (!sceneViewerRef.current) {
+        return;
     }
-    const workbook = XLSX.utils.book_new();
+    
+    const imageDataUrl = sceneViewerRef.current.getPngDataUrl();
+    if (!imageDataUrl) {
+        console.error("Could not generate image for Excel export.");
+        return;
+    }
+
+    const workbook = new ExcelJS.Workbook();
 
     // --- Карта комплектации Sheet ---
     const configMapSheetName = "Карта комплектации";
@@ -328,47 +335,49 @@ export default function PartitionCalcApp() {
     const sidePanelWidth = panels.find(p => p.type === 'side')?.width || 0;
     const constructionArea = (totalWidth * totalStructureHeight) / 1_000_000;
 
-    const configData: (string | number)[][] = [
-        ["Карта комплектации"],
-        [],
-        ["Количество:", totalPanels],
-        ["Площадь:", totalArea.toFixed(2).replace('.', ',')],
-        [], ...Array(13).fill([]).map(() => [])
+    const worksheet = workbook.addWorksheet(configMapSheetName);
+    
+    const imageId = workbook.addImage({
+        base64: imageDataUrl,
+        extension: 'png',
+    });
+    worksheet.addImage(imageId, 'A6:C16');
+
+    worksheet.mergeCells('A1:E1');
+    worksheet.getCell('A1').value = 'Карта комплектации';
+    worksheet.getCell('A1').font = { size: 16, bold: true };
+    worksheet.getCell('A1').alignment = { horizontal: 'center' };
+
+    worksheet.getCell('A3').value = "Количество:";
+    worksheet.getCell('B3').value = totalPanels;
+    worksheet.getCell('A4').value = "Площадь:";
+    worksheet.getCell('B4').value = totalArea.toFixed(2).replace('.', ',');
+
+    worksheet.getCell('D6').value = "Наименование";
+    worksheet.getCell('E6').value = "Конструкция 1";
+    worksheet.getCell('D7').value = "Количество";
+    worksheet.getCell('E7').value = 1;
+    worksheet.getCell('D8').value = "Размер";
+    worksheet.getCell('E8').value = `${totalWidth.toFixed(0)} * ${totalStructureHeight} (${mainHeight}+${legHeight})${sidePanelWidth > 0 ? ` * ${sidePanelWidth}` : ''}`;
+    worksheet.getCell('D9').value = "Площадь";
+    worksheet.getCell('E9').value = constructionArea.toFixed(2).replace('.', ',');
+    worksheet.getCell('D11').value = "Цвет ДСП";
+    worksheet.getCell('E11').value = "Холодный серый";
+    worksheet.getCell('D12').value = "Цвет профиля";
+    worksheet.getCell('E12').value = "Анод";
+    worksheet.getCell('D13').value = "Цвет фурнитуры";
+    worksheet.getCell('E13').value = "Серый";
+
+    worksheet.columns = [
+        { width: 15 }, { width: 15 }, { width: 15 },
+        { width: 15 }, { width: 30 },
     ];
-
-    configData[5][3] = "Наименование";
-    configData[5][4] = "Конструкция 1";
-    configData[6][3] = "Количество";
-    configData[6][4] = 1;
-    configData[7][3] = "Размер";
-    configData[7][4] = `${totalWidth.toFixed(0)} * ${totalStructureHeight} (${mainHeight}+${legHeight})${sidePanelWidth > 0 ? ` * ${sidePanelWidth}` : ''}`;
-    configData[8][3] = "Площадь";
-    configData[8][4] = constructionArea.toFixed(2).replace('.', ',');
-    configData[10][3] = "Цвет ДСП";
-    configData[10][4] = "Холодный серый";
-    configData[11][3] = "Цвет профиля";
-    configData[11][4] = "Анод";
-    configData[12][3] = "Цвет фурнитуры";
-    configData[12][4] = "Серый";
-
-    const configWorksheet = XLSX.utils.aoa_to_sheet(configData);
-
-    configWorksheet['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }, // "Карта комплектации" title
-        { s: { r: 5, c: 0 }, e: { r: 15, c: 2 } }, // Image placeholder
-    ];
-
-    configWorksheet['!cols'] = [
-        { wch: 15 }, { wch: 15 }, { wch: 15 },
-        { wch: 15 }, { wch: 30 },
-    ];
-
-    XLSX.utils.book_append_sheet(workbook, configWorksheet, configMapSheetName);
 
 
     // --- Framing Profiles Sheet ---
-    const profilesData: any[] = [];
-    profilesData.push(['Panel ID', 'Profile Side', 'Profile Type', 'Length (mm)']); // Header row
+    const profilesWorksheet = workbook.addWorksheet('Framing Profiles');
+    profilesWorksheet.addRow(['Panel ID', 'Profile Side', 'Profile Type', 'Length (mm)']);
+    profilesWorksheet.getRow(1).font = { bold: true };
 
     const profileTypeNames: Record<ProfileType, string> = {
       'wide-u': 'Профиль П широкий',
@@ -380,7 +389,7 @@ export default function PartitionCalcApp() {
       (Object.keys(panel.framingProfiles) as FramingProfileSide[]).forEach(side => {
         const profile = panel.framingProfiles[side];
         if (profile.enabled) {
-          profilesData.push([
+          profilesWorksheet.addRow([
             panel.id,
             side,
             profileTypeNames[profile.profileType],
@@ -389,12 +398,11 @@ export default function PartitionCalcApp() {
         }
       });
     });
-    const profilesWorksheet = XLSX.utils.aoa_to_sheet(profilesData);
-    XLSX.utils.book_append_sheet(workbook, profilesWorksheet, 'Framing Profiles');
 
     // --- Panel Dimensions Sheet ---
-    const panelsData: any[] = [];
-    panelsData.push(['Panel ID', 'Type', 'Width (mm)', 'Height (mm)']); // Header row
+    const panelsWorksheet = workbook.addWorksheet('Panel Dimensions');
+    panelsWorksheet.addRow(['Panel ID', 'Type', 'Width (mm)', 'Height (mm)']);
+    panelsWorksheet.getRow(1).font = { bold: true };
     
     const panelTypeNames: Record<PanelType, string> = {
         'facade': 'Facade',
@@ -403,40 +411,44 @@ export default function PartitionCalcApp() {
     };
 
     panels.forEach(panel => {
-        panelsData.push([
+        panelsWorksheet.addRow([
             panel.id,
             panelTypeNames[panel.type],
             panel.width,
             panel.height
         ]);
     });
-    const panelsWorksheet = XLSX.utils.aoa_to_sheet(panelsData);
-    XLSX.utils.book_append_sheet(workbook, panelsWorksheet, 'Panel Dimensions');
 
     // --- Hardware Sheet ---
-    const hardwareData: any[] = [];
-    hardwareData.push(['Panel ID', 'Item', 'Quantity']); // Header row
+    const hardwareWorksheet = workbook.addWorksheet('Hardware');
+    hardwareWorksheet.addRow(['Panel ID', 'Item', 'Quantity']);
+    hardwareWorksheet.getRow(1).font = { bold: true };
 
     panels.forEach(panel => {
         if (panel.type === 'leaf') {
             if (panel.hinges && panel.hinges > 0) {
-                hardwareData.push([panel.id, 'Hinge', panel.hinges]);
+                hardwareWorksheet.addRow([panel.id, 'Hinge', panel.hinges]);
             }
             if (panel.lock) {
-                hardwareData.push([panel.id, 'Handle', 1]);
-                hardwareData.push([panel.id, 'Latch', 1]);
+                hardwareWorksheet.addRow([panel.id, 'Handle', 1]);
+                hardwareWorksheet.addRow([panel.id, 'Latch', 1]);
             }
         }
         if (panel.legs && panel.legs > 0) {
-          hardwareData.push([panel.id, 'Legs', panel.legs]);
+          hardwareWorksheet.addRow([panel.id, 'Legs', panel.legs]);
         }
     });
-    const hardwareWorksheet = XLSX.utils.aoa_to_sheet(hardwareData);
-    XLSX.utils.book_append_sheet(workbook, hardwareWorksheet, 'Hardware');
 
 
     // --- Export ---
-    XLSX.writeFile(workbook, 'partition_details.xlsx');
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'partition_details.xlsx';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
 
