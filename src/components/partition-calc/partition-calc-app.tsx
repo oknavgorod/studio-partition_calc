@@ -41,10 +41,12 @@ import {
   Trash2,
   FileSpreadsheet,
   Box,
+  FileJson,
 } from 'lucide-react';
 import { PANEL_THICKNESS } from '@/lib/constants';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import * as ExcelJS from 'exceljs';
+import DxfWriter from 'dxf-writer';
 
 
 const PANEL_GAP = 0; // 0mm gap between facade panels
@@ -307,6 +309,45 @@ export default function PartitionCalcApp() {
     if (sceneViewerRef.current) {
       sceneViewerRef.current.exportToGltf();
     }
+  };
+
+  const exportToDxf = () => {
+    const writer = new DxfWriter();
+    let xOffset = 0;
+    const spacing = 100; // 100mm spacing
+
+    panels.forEach(panel => {
+      const { width, height } = panel;
+      const points = [
+        [xOffset, 0],
+        [xOffset + width, 0],
+        [xOffset + width, height],
+        [xOffset, height]
+      ];
+      writer.addLwPolyline(points, { closed: true });
+
+      const textHeight = Math.min(width, height) * 0.05; // 5% of smallest dimension
+      writer.addText(
+        xOffset + width / 2,
+        height / 2,
+        textHeight,
+        0, // rotation
+        `${width.toFixed(0)}x${height.toFixed(0)}`,
+        'center', // horizontal alignment
+        'middle'  // vertical alignment
+      );
+
+      xOffset += width + spacing;
+    });
+
+    const dxfString = writer.getString();
+    const blob = new Blob([dxfString], { type: 'application/dxf' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'panels.dxf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const exportToExcel = async () => {
@@ -813,6 +854,10 @@ export default function PartitionCalcApp() {
             <Button onClick={exportToGltf}>
               <Box className="mr-2" />
               Export 3D
+            </Button>
+            <Button onClick={exportToDxf}>
+              <FileJson className="mr-2" />
+              Export DXF
             </Button>
           </div>
           <SceneViewer
