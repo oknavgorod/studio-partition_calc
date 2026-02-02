@@ -322,12 +322,12 @@ export default function PartitionCalcApp() {
         [xOffset, 0],
         [xOffset + width, 0],
         [xOffset + width, height],
-        [xOffset, height]
+        [xOffset, height],
       ];
-      writer.addPolyline(points, true);
+      writer.drawPolyline([...points, points[0]]);
 
       const textHeight = Math.min(width, height) * 0.05; // 5% of smallest dimension
-      writer.addText(
+      writer.drawText(
         xOffset + width / 2,
         height / 2,
         textHeight,
@@ -338,7 +338,7 @@ export default function PartitionCalcApp() {
       xOffset += width + spacing;
     });
 
-    const dxfString = writer.getString();
+    const dxfString = writer.toDxfString();
     const blob = new Blob([dxfString], { type: 'application/dxf' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
