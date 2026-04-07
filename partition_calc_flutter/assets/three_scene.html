@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Scene Viewer</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <div id="scene-container"></div>
+    
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { Line2 } from 'three/addons/lines/Line2.js';
+        import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+        import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+        import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+        import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+        import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+        const PANEL_THICKNESS = 18;
+
+        let scene, camera, renderer, controls;
+        let meshes = new Map();
+        let selectedPanelId = null;
+        let font = null;
+        let dimensionLineMaterial;
+
+        // Загрузка шрифта
+        const fontLoader = new FontLoader();
+        fontLoader.load('https://cdn.jsdelivr.net/npm/three/examples/fonts/helvetiker_regular.typeface.json', (loadedFont) => {
+            font = loadedFont;
+            window.postMessage({ type: 'fontLoaded' }, '*');
+        });
+
+        // Инициализация сцены
+        function init() {
+            const container = document.getElementById('scene-container');
+            
+            // Сцена
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf0faff);
+
+            // Камера
+            camera = new THREE.PerspectiveCamera(
+                50,
+                container.clientWidth / container.clientHeight,
+                0.1,
+                100000
+            );
+            camera.position.set(5000, 4000, 8000);
+
+            // Рендерер
+            renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            // Контролы
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.target.set(0, 1000, 0);
+
+            // Свет
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            directionalLight.position.set(5, 10, 7.5);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            scene.add(directionalLight);
+
+            // Пол
+            const groundGeometry = new THREE.PlaneGeometry(20000, 20000);
+            const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.2 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.name = 'ground';
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Сетка
+            const gridHelper = new THREE.GridHelper(20000, 20, 0xcccccc, 0xdddddd);
+            gridHelper.name = 'grid';
+            scene.add(gridHelper);
+
+            // Материал для размерных линий
+            dimensionLineMaterial = new LineMaterial({ color: 0x000000, linewidth: 1 });
+
+            // Обработка кликов
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+
+            renderer.domElement.addEventListener('click', (event) => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects(scene.children, true);
+
+                let clickedPanelId = null;
+                for (const intersect of intersects) {
+                    let obj = intersect.object;
+                    while (obj.parent && !obj.userData.panelId) {
+                        obj = obj.parent;
+                    }
+                    if (obj.userData.panelId) {
+                        clickedPanelId = obj.userData.panelId;
+                        break;
+                    }
+                }
+
+                window.postMessage({ type: 'panelSelected', panelId: clickedPanelId }, '*');
+            });
+
+            // Анимация
+            animate();
+
+            // Обработка сообщений от Flutter
+            window.addEventListener('message', handleMessage);
+
+            // Уведомление о готовности
+            window.postMessage({ type: 'ready' }, '*');
+        }
+
+        function handleMessage(event) {
+            const data = event.data;
+            if (!data || !data.type) return;
+
+            switch (data.type) {
+                case 'updatePanels':
+                    updatePanels(data.panels, data.selectedPanelId);
+                    break;
+                case 'exportPng':
+                    exportToPng();
+                    break;
+                case 'exportGltf':
+                    exportToGltf();
+                    break;
+                case 'resize':
+                    onResize();
+                    break;
+            }
+        }
+
+        function updatePanels(panels, selectedId) {
+            selectedPanelId = selectedId;
+
+            // Материалы
+            const defaultMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.1 });
+            const leafMaterial = new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.8, metalness: 0.1 });
+            const selectedMaterial = new THREE.MeshStandardMaterial({ color: 0xa7d9ed, emissive: 0x94da77, emissiveIntensity: 0.5, roughness: 0.5 });
+            const frameMaterial = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.5, metalness: 0.8 });
+            const hardwareMaterial = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.3, metalness: 0.9 });
+            const dimensionTextMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+
+            const currentPanelIds = new Set(panels.map(p => p.id));
+
+            // Удаление старых мешей
+            meshes.forEach((mesh, id) => {
+                if (!currentPanelIds.has(id)) {
+                    scene.remove(mesh);
+                    meshes.delete(id);
+                }
+            });
+
+            // Создание/обновление панелей
+            panels.forEach((panel) => {
+                let panelGroup = meshes.get(panel.id);
+                const isSelected = panel.id === selectedId;
+
+                if (!panelGroup) {
+                    panelGroup = new THREE.Group();
+                    panelGroup.userData.panelId = panel.id;
+                    meshes.set(panel.id, panelGroup);
+                    scene.add(panelGroup);
+
+                    const geometry = new THREE.BoxGeometry(panel.width, panel.height, PANEL_THICKNESS);
+                    const mainMesh = new THREE.Mesh(geometry, isSelected ? selectedMaterial : (panel.type === 'leaf' ? leafMaterial : defaultMaterial));
+                    mainMesh.castShadow = true;
+                    mainMesh.receiveShadow = true;
+                    mainMesh.name = "mainMesh";
+                    panelGroup.add(mainMesh);
+                }
+
+                panelGroup.position.set(panel.position.x, panel.position.y, panel.position.z);
+                panelGroup.rotation.set(panel.rotation.x, panel.rotation.y, panel.rotation.z);
+
+                const mainMesh = panelGroup.getObjectByName("mainMesh");
+                if (mainMesh) {
+                    mainMesh.material = isSelected ? selectedMaterial : (panel.type === 'leaf' ? leafMaterial : defaultMaterial);
+
+                    const currentGeomParams = mainMesh.geometry.parameters;
+                    if (currentGeomParams.width !== panel.width || currentGeomParams.height !== panel.height) {
+                        mainMesh.geometry.dispose();
+                        mainMesh.geometry = new THREE.BoxGeometry(panel.width, panel.height, PANEL_THICKNESS);
+                    }
+
+                    // Pivot offset
+                    let pivotOffset = 0;
+                    if (panel.rotationPivot === 'left') {
+                        pivotOffset = panel.width / 2;
+                    } else if (panel.rotationPivot === 'right') {
+                        pivotOffset = -panel.width / 2;
+                    }
+                    mainMesh.position.set(pivotOffset, 0, 0);
+                }
+
+                // Профили обрамления
+                updateFramingProfiles(mainMesh, panel, frameMaterial);
+
+                // Фурнитура
+                updateHardware(mainMesh, panel, hardwareMaterial);
+
+                // Размеры
+                updateDimensions(mainMesh, panel, dimensionTextMaterial);
+            });
+
+            // Обновление разрешения для размерных линий
+            if (renderer && renderer.domElement.parentElement) {
+                dimensionLineMaterial.resolution.set(
+                    renderer.domElement.parentElement.clientWidth,
+                    renderer.domElement.parentElement.clientHeight
+                );
+            }
+        }
+
+        function updateFramingProfiles(mainMesh, panel, frameMaterial) {
+            let framesGroup = mainMesh.getObjectByName('framesGroup');
+            if (!framesGroup) {
+                framesGroup = new THREE.Group();
+                framesGroup.name = 'framesGroup';
+                mainMesh.add(framesGroup);
+            }
+
+            const profileThickness = 25;
+            const sides = ['top', 'bottom', 'left', 'right'];
+
+            sides.forEach(side => {
+                let frameMesh = framesGroup.getObjectByName(`frame_${side}`);
+                const profile = panel.framingProfiles[side];
+
+                if (profile.enabled) {
+                    if (!frameMesh) {
+                        const frameGeom = new THREE.BoxGeometry(1, 1, 1);
+                        frameMesh = new THREE.Mesh(frameGeom, frameMaterial);
+                        frameMesh.name = `frame_${side}`;
+                        framesGroup.add(frameMesh);
+                    }
+
+                    const length = profile.length;
+                    if (side === 'top' || side === 'bottom') {
+                        frameMesh.scale.set(length, profileThickness, profileThickness);
+                        const extension = length - panel.width;
+                        let xOffset = 0;
+                        const dir = profile.extensionDirection;
+
+                        if (dir === 'left') {
+                            xOffset = -extension / 2;
+                        } else if (dir === 'right') {
+                            xOffset = extension / 2;
+                        }
+
+                        frameMesh.position.set(xOffset, (panel.height / 2) * (side === 'top' ? 1 : -1), PANEL_THICKNESS / 2);
+                    } else {
+                        frameMesh.scale.set(profileThickness, length, profileThickness);
+                        const extension = length - panel.height;
+                        let yOffset = 0;
+                        const dir = profile.extensionDirection;
+
+                        if (dir === 'down') {
+                            yOffset = -extension / 2;
+                        } else if (dir === 'up') {
+                            yOffset = extension / 2;
+                        }
+
+                        frameMesh.position.set((panel.width / 2) * (side === 'right' ? 1 : -1), yOffset, PANEL_THICKNESS / 2);
+                    }
+                } else if (frameMesh) {
+                    framesGroup.remove(frameMesh);
+                    frameMesh.geometry.dispose();
+                }
+            });
+        }
+
+        function updateHardware(mainMesh, panel, hardwareMaterial) {
+            let hardwareGroup = mainMesh.getObjectByName('hardwareGroup');
+            if (!hardwareGroup) {
+                hardwareGroup = new THREE.Group();
+                hardwareGroup.name = 'hardwareGroup';
+                mainMesh.add(hardwareGroup);
+            }
+
+            // Очистка
+            while (hardwareGroup.children.length > 0) {
+                hardwareGroup.remove(hardwareGroup.children[0]);
+            }
+
+            if (panel.type === 'leaf') {
+                const hingeSide = panel.openingDirection === 'right' ? 1 : -1;
+                const lockSide = -hingeSide;
+
+                if (panel.hinges && panel.hinges > 0) {
+                    const numHinges = Math.max(2, panel.hinges);
+                    for (let i = 0; i < numHinges; i++) {
+                        const hingeGeom = new THREE.BoxGeometry(10, 100, 10);
+                        const hinge = new THREE.Mesh(hingeGeom, hardwareMaterial);
+                        const yPos = (panel.height / 2 - 200) - i * ((panel.height - 400) / (numHinges - 1));
+                        hinge.position.set(hingeSide * (panel.width / 2 - 5), yPos, PANEL_THICKNESS / 2 + 5);
+                        hardwareGroup.add(hinge);
+                    }
+                }
+
+                if (panel.lock) {
+                    const lockGeom = new THREE.CylinderGeometry(30, 30, 15, 32);
+                    const lock = new THREE.Mesh(lockGeom, hardwareMaterial);
+                    lock.position.set(lockSide * (panel.width / 2 - 60), 0, PANEL_THICKNESS / 2);
+                    lock.rotation.x = Math.PI / 2;
+                    hardwareGroup.add(lock);
+
+                    const handleGeom = new THREE.BoxGeometry(20, 120, 20);
+                    const handle = new THREE.Mesh(handleGeom, hardwareMaterial);
+                    handle.position.set(lockSide * (panel.width / 2 - 60), 0, PANEL_THICKNESS / 2 + 20);
+                    hardwareGroup.add(handle);
+                }
+            }
+        }
+
+        function updateDimensions(mainMesh, panel, dimensionTextMaterial) {
+            let dimensionsGroup = mainMesh.getObjectByName('dimensionsGroup');
+            if (!dimensionsGroup) {
+                dimensionsGroup = new THREE.Group();
+                dimensionsGroup.name = 'dimensionsGroup';
+                mainMesh.add(dimensionsGroup);
+            }
+
+            // Очистка
+            while (dimensionsGroup.children.length > 0) {
+                dimensionsGroup.remove(dimensionsGroup.children[0]);
+            }
+
+            if (font && panel.id === selectedPanelId) {
+                const lineOffset = 100;
+                const textOffset = 150;
+                const textSize = 50;
+
+                // Ширина
+                const widthLineGeom = new LineGeometry();
+                widthLineGeom.setPositions([
+                    -panel.width / 2, -panel.height / 2 - lineOffset, PANEL_THICKNESS / 2 + 1,
+                    panel.width / 2, -panel.height / 2 - lineOffset, PANEL_THICKNESS / 2 + 1
+                ]);
+                const widthLine = new Line2(widthLineGeom, dimensionLineMaterial);
+                dimensionsGroup.add(widthLine);
+
+                const widthTextGeom = new TextGeometry(`${Math.round(panel.width)}`, { font: font, size: textSize, height: 1 });
+                widthTextGeom.center();
+                const widthText = new THREE.Mesh(widthTextGeom, dimensionTextMaterial);
+                widthText.position.set(0, -panel.height / 2 - textOffset, PANEL_THICKNESS / 2 + 1);
+                dimensionsGroup.add(widthText);
+
+                // Высота
+                const heightLineGeom = new LineGeometry();
+                heightLineGeom.setPositions([
+                    -panel.width / 2 - lineOffset, -panel.height / 2, PANEL_THICKNESS / 2 + 1,
+                    -panel.width / 2 - lineOffset, panel.height / 2, PANEL_THICKNESS / 2 + 1
+                ]);
+                const heightLine = new Line2(heightLineGeom, dimensionLineMaterial);
+                dimensionsGroup.add(heightLine);
+
+                const heightTextGeom = new TextGeometry(`${Math.round(panel.height)}`, { font: font, size: textSize, height: 1 });
+                heightTextGeom.center();
+                const heightText = new THREE.Mesh(heightTextGeom, dimensionTextMaterial);
+                heightText.position.set(-panel.width / 2 - textOffset, 0, PANEL_THICKNESS / 2 + 1);
+                heightText.rotation.z = Math.PI / 2;
+                dimensionsGroup.add(heightText);
+            }
+        }
+
+        function exportToPng() {
+            const grid = scene.getObjectByName('grid');
+            const ground = scene.getObjectByName('ground');
+
+            const originalBackground = scene.background;
+            const gridVisible = grid ? grid.visible : false;
+            const groundVisible = ground ? ground.visible : false;
+            const originalCameraPosition = camera.position.clone();
+            const originalControlsTarget = controls.target.clone();
+
+            scene.background = null;
+            if (grid) grid.visible = false;
+            if (ground) ground.visible = false;
+
+            const boundingBox = new THREE.Box3();
+            let contentExists = false;
+
+            meshes.forEach((mesh) => {
+                boundingBox.expandByObject(mesh);
+                contentExists = true;
+            });
+
+            if (contentExists && !boundingBox.isEmpty()) {
+                const center = boundingBox.getCenter(new THREE.Vector3());
+                const size = boundingBox.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                let cameraDistance = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+                cameraDistance *= 1.25;
+
+                const direction = new THREE.Vector3();
+                direction.subVectors(camera.position, controls.target).normalize();
+
+                if (direction.lengthSq() === 0) {
+                    direction.set(0, 0.5, 1);
+                }
+
+                const newPosition = new THREE.Vector3();
+                newPosition.copy(center).add(direction.multiplyScalar(cameraDistance));
+
+                camera.position.copy(newPosition);
+                controls.target.copy(center);
+                controls.update();
+            }
+
+            renderer.render(scene, camera);
+
+            const dataUrl = renderer.domElement.toDataURL('image/png');
+            window.postMessage({ type: 'pngExported', dataUrl: dataUrl }, '*');
+
+            // Восстановление
+            scene.background = originalBackground;
+            if (grid) grid.visible = gridVisible;
+            if (ground) ground.visible = groundVisible;
+            camera.position.copy(originalCameraPosition);
+            controls.target.copy(originalControlsTarget);
+            controls.update();
+        }
+
+        function exportToGltf() {
+            const exporter = new GLTFExporter();
+
+            // Скрыть размерные линии
+            const dimensionGroups = [];
+            meshes.forEach((panelGroup) => {
+                const mainMesh = panelGroup.getObjectByName("mainMesh");
+                if (mainMesh) {
+                    const dimGroup = mainMesh.getObjectByName("dimensionsGroup");
+                    if (dimGroup && dimGroup.visible) {
+                        dimensionGroups.push(dimGroup);
+                        dimGroup.visible = false;
+                    }
+                }
+            });
+
+            const objectsToExport = Array.from(meshes.values());
+
+            if (objectsToExport.length === 0) {
+                dimensionGroups.forEach(g => g.visible = true);
+                return;
+            }
+
+            exporter.parse(
+                objectsToExport,
+                (result) => {
+                    dimensionGroups.forEach(g => g.visible = true);
+                    if (result instanceof ArrayBuffer) {
+                        const blob = new Blob([result], { type: 'application/octet-stream' });
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                            window.postMessage({ type: 'gltfExported', data: reader.result, binary: true }, '*');
+                        };
+                        reader.readAsArrayBuffer(blob);
+                    } else {
+                        window.postMessage({ type: 'gltfExported', data: JSON.stringify(result), binary: false }, '*');
+                    }
+                },
+                (error) => {
+                    console.error('GLTF export error:', error);
+                    dimensionGroups.forEach(g => g.visible = true);
+                },
+                { binary: true }
+            );
+        }
+
+        function onResize() {
+            const container = document.getElementById('scene-container');
+            if (container && camera && renderer) {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls) {
+                controls.update();
+            }
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
