@@ -1,0 +1,51 @@
+name: partition_calc_flutter
+description: 3D перегородки калькулятор - Flutter Web версия
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # UI компоненты
+  cupertino_icons: ^1.0.6
+  
+  # 3D визуализация через WebView с Three.js
+  webview_flutter: ^4.8.0
+  webview_flutter_web: ^0.2.3
+  
+  # Экспорт в DXF
+  dxf_writer: ^1.0.0
+  
+  # Экспорт в Excel
+  excel: ^4.0.6
+  archive: ^3.4.10
+  
+  # Утилиты
+  uuid: ^4.3.3
+  collection: ^1.18.0
+  
+  # Материалы и иконки
+  material_symbols_icons: ^4.2774.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - assets/
+    - assets/fonts/
+    
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
